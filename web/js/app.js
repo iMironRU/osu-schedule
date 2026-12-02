@@ -1919,6 +1919,12 @@ async function routeInner() {
 async function boot() {
   initTheme();
   favMigrate();
+  // страховка: если в адресе оказался OAuth-токен Яндекса (его несут из кабинета
+  // вручную — на странице Яндекса он живёт секунды), уводим на приёмник /yandex.html
+  if (location.hash.includes('access_token=') || location.search.includes('access_token=')) {
+    location.replace('/yandex.html' + (location.hash.includes('access_token=') ? location.hash : location.search));
+    return;
+  }
   // старые ссылки с решёткой (#/g/17641) ведут на новый адрес
   if (location.hash.startsWith('#/')) {
     history.replaceState({}, '', location.hash.slice(1));

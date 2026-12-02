@@ -40,8 +40,8 @@
 
   // токен приходит во фрагменте: #access_token=...&token_type=bearer&expires_in=...
   const hash = location.hash.startsWith('#') ? location.hash.slice(1) : '';
-  const params = new URLSearchParams(hash);
-  const token = params.get('access_token') || '';
+  const params = new URLSearchParams(hash || location.search);
+  const token = params.get('access_token') || params.get('token') || '';
 
   // сразу убираем токен из адресной строки и истории
   const clean = () => history.replaceState({}, '', location.pathname);
