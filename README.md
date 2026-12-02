@@ -143,6 +143,8 @@ docker build -t osu-schedule . && docker run -d --name osu-schedule \
 | Веб-фронт | HestiaCP, домен `osu.schedule.imiron.ru`, шаблон nginx `osu-node` (proxy → 5180), Let's Encrypt, форс HTTPS |
 | Справочники | systemd `osu-schedule-data.timer` — ежедневно ~05:10 UTC (атомарная подмена `web/data/index.json`) |
 | Прокси-кэш ответов osu.ru | `/opt/osu-schedule/.cache` |
+| Уведомления | systemd `osu-schedule` (планировщик внутри), подписки — `/opt/osu-schedule/state/push.json` |
+| VAPID-ключи | `/opt/osu-schedule/state/vapid.json` + резерв в Vault `services/osu-schedule` |
 | NetBox | устройство 78 «VPS Hub-Hestia (cp.aplicon.ru)», сервис `osu-schedule` tcp/5180, записи `osu.schedule` и `schedule` в зоне `imiron.ru` |
 
 Обновление кода одной командой:
@@ -152,7 +154,19 @@ docker build -t osu-schedule . && docker run -d --name osu-schedule \
 ```
 
 Скрипт берёт `git rev-parse --short HEAD`, пишет `web/build.json`, синхронизирует
-файлы на хаб и перезапускает сервис. Версия видна в приложении: **Настройки →
+файлы на хаб, ставит зависимости (`npm install` — нужен только `web-push`),
+обновляет systemd-юнит и перезапускает сервис.
+
+### Уведомления и VAPID
+
+VAPID-ключи генерируются один раз и лежат в `/opt/osu-schedule/state/vapid.json`
+(600, владелец `osuapp`); копия — в Vault, путь `services/osu-schedule`
+(поля `vapid_public_key`, `vapid_private_key`, `vapid_subject`, `state_path`, `restore`).
+
+**При переезде сервера ключи восстанавливать из Vault, а не генерировать заново:**
+новые ключи ломают все существующие подписки устройств — пользователям придётся
+включать уведомления заново. Локальная копия при этом остаётся основной: сервис
+не зависит от доступности Vault на старте. Версия видна в приложении: **Настройки →
 Версия** (коммит, дата сборки, дата справочников) + кнопка «Проверить обновление».
 
 Файлы для этого лежат в `deploy/`: юнит и таймер, шаблоны nginx для Hestia,
