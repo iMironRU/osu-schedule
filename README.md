@@ -117,14 +117,12 @@ docker build -t osu-schedule . && docker run -d --name osu-schedule \
 Дальше TLS-терминация любым привычным способом (Nginx Proxy Manager, Caddy),
 домен вида `osu.example.ru`. PWA устанавливается на телефон только по HTTPS.
 
-**GitHub Pages.** Статика деплоится воркфлоу `.github/workflows/deploy.yml`
-(ежедневно пересобирает справочники и коммитит их). Но Pages — https, а osu.ru —
-http, поэтому нужен прокси: `proxy/cloudflare-worker.mjs` (бесплатный план),
-его адрес прописывается в `web/js/config.js`:
-
-```js
-window.OSU_CONFIG = { proxy: 'https://osu-proxy.<твой>.workers.dev' };
-```
+**GitHub Pages — не подходит как основной хостинг.** Pages отдаёт только https,
+а osu.ru — только http, поэтому расписание на Pages не загрузится без прокси.
+Если всё-таки нужен статический хостинг: соберите `proxy/cloudflare-worker.mjs`
+(бесплатный Cloudflare Workers) и укажите его в `web/js/config.js`. CI
+(`.github/workflows/deploy.yml`) сейчас только пересобирает справочники и
+коммитит их — деплоя на Pages в нём нет.
 
 ## Ограничения
 
