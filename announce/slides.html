@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Анонс — расписание ОГУ</title>
+<style>
+  @page { size: 1080px 1350px; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a1120;
+    --bg2: #0f1a2e;
+    --card: #16223a;
+    --line: #26324a;
+    --text: #eef2fa;
+    --muted: #9fb0c9;
+    --accent: #7c7ff5;
+    --accent-2: #b4b8ff;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  html, body { background: #000; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+
+  .slide {
+    position: relative;
+    width: 1080px; height: 1350px;
+    padding: 92px 88px 76px;
+    color: var(--text);
+    background:
+      radial-gradient(900px 620px at 8% -8%, #1d2b52 0%, transparent 62%),
+      radial-gradient(760px 520px at 100% 4%, #2a2260 0%, transparent 58%),
+      linear-gradient(180deg, var(--bg2), var(--bg));
+    overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .slide + .slide { margin-top: 0; }
+
+  .kicker {
+    display: inline-flex; align-items: center; gap: 14px;
+    font-size: 30px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent-2);
+  }
+  .kicker .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--green); }
+
+  h1 {
+    font-size: 104px; line-height: 1.02; letter-spacing: -.035em; font-weight: 800;
+    margin: 34px 0 0;
+  }
+  h1 .accent { color: var(--accent-2); }
+  h1.small { font-size: 88px; }
+
+  .lede { font-size: 38px; line-height: 1.34; color: #b0bfd5; margin-top: 30px; max-width: 880px; }
+
+  .chips { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 34px; }
+  .chips span {
+    font-size: 28px; font-weight: 650; color: #dbe3f3;
+    padding: 12px 22px; border-radius: 999px;
+    background: #ffffff10; border: 1px solid var(--line);
+  }
+
+  .footer {
+    margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 20px; padding-top: 40px;
+  }
+  .footer .url { font-size: 34px; font-weight: 750; letter-spacing: -.01em; }
+  .footer .url small { display: block; font-size: 25px; font-weight: 600; color: #b6c3d9; letter-spacing: .04em; margin-top: 8px; }
+  .footer .next { font-size: 27px; color: var(--muted); font-weight: 600; }
+
+  /* ---------- моки интерфейса ---------- */
+  .mock {
+    margin-top: 44px;
+    background: #0d172a;
+    border: 1px solid var(--line);
+    border-radius: 34px;
+    padding: 34px;
+    box-shadow: 0 40px 80px -50px #000;
+  }
+  .searchbar {
+    display: flex; align-items: center; gap: 18px;
+    background: #16223a; border: 1px solid #2c3a55; border-radius: 20px;
+    padding: 22px 26px; font-size: 36px; color: var(--text);
+  }
+  .searchbar svg { width: 36px; height: 36px; color: var(--muted); flex: none; }
+  .searchbar .caret { width: 3px; height: 40px; background: var(--accent); border-radius: 2px; }
+
+  .suggest { margin-top: 22px; display: grid; gap: 6px; }
+  .sug {
+    display: flex; align-items: center; gap: 18px;
+    padding: 22px 24px; border-radius: 18px; font-size: 34px;
+  }
+  .sug--on { background: #1d2a45; }
+  .sug b { font-weight: 700; }
+  .sug small { margin-left: auto; color: var(--muted); font-size: 26px; }
+  .sug .tdot { width: 14px; height: 14px; border-radius: 50%; background: #7c7ff5; flex: none; }
+
+  .lesson {
+    position: relative; background: #16223a; border: 1px solid var(--line);
+    border-radius: 22px; padding: 26px 28px 26px 40px; margin-top: 18px;
+  }
+  .lesson--l { background: #12291f; border-color: #1f4633; }
+  .lesson--pr { background: #2a2413; border-color: #4a3d17; }
+  .lesson--lb { background: #2b1618; border-color: #4c2427; }
+  .lesson::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; border-radius: 22px 0 0 22px; }
+  .lesson--l::before { background: var(--green); }
+  .lesson--pr::before { background: var(--amber); }
+  .lesson--lb::before { background: var(--red); }
+  .lesson b { display: block; font-size: 36px; font-weight: 750; letter-spacing: -.01em; }
+  .lesson .pill {
+    display: inline-flex; align-items: center; gap: 10px; margin-top: 12px;
+    padding: 7px 16px; border-radius: 999px; font-size: 26px; font-weight: 700;
+  }
+  .lesson--l .pill { background: #34d3991f; color: #86efac; }
+  .lesson--pr .pill { background: #fbbf241f; color: #fde68a; }
+  .lesson--lb .pill { background: #f871711f; color: #fca5a5; }
+  .lesson .meta { margin-top: 14px; font-size: 27px; color: var(--muted); }
+  .lesson .nextline { margin-top: 14px; font-size: 26px; color: #b9c6dd; border-top: 1px dashed #2b3852; padding-top: 12px; }
+
+  .row { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 18px; }
+  .pillink {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 14px 22px; border-radius: 16px; font-size: 30px; font-weight: 650;
+    background: #17233b; border: 1px solid var(--line);
+  }
+  .pillink.accent { background: #7c7ff526; border-color: #7c7ff54d; color: #dcdfff; }
+
+  .pushmock {
+    margin-top: 40px; display: flex; gap: 22px; align-items: flex-start;
+    background: #182238; border: 1px solid #2b3a58; border-radius: 28px; padding: 28px;
+  }
+  .pushmock .ic {
+    width: 78px; height: 78px; border-radius: 20px; flex: none;
+    background: linear-gradient(180deg, #7c7ff5, #5457e8);
+    display: grid; place-items: center; font-size: 38px;
+  }
+  .pushmock b { font-size: 31px; }
+  .pushmock p { font-size: 28px; color: #cfd8ea; margin-top: 10px; line-height: 1.42; }
+  .hw {
+    margin-top: 22px; background: #7c7ff516; border: 1px solid #7c7ff540; border-radius: 22px;
+    padding: 24px 26px; font-size: 29px; color: #e4e7ff;
+  }
+  .hw b { color: #c7cbff; font-size: 25px; display: block; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 10px; }
+
+  .qr { display: flex; gap: 40px; align-items: center; margin-top: 56px; }
+  .qr img { width: 300px; height: 300px; border-radius: 24px; background: #fff; padding: 14px; }
+  .qr .qrtext b { font-size: 38px; display: block; }
+  .qr .qrtext span { font-size: 28px; color: var(--muted); display: block; margin-top: 12px; line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<!-- 1. Обложка -->
+<section class="slide">
+  <span class="kicker"><span class="dot"></span> расписание ОГУ</span>
+  <h1>Расписание<br><span class="accent">без мучений</span></h1>
+  <p class="lede">Поиск по группе, преподавателю и аудитории. Без&nbsp;выбора факультета, потока и&nbsp;курса.</p>
+  <div class="chips">
+    <span>работает офлайн</span>
+    <span>ставится на телефон</span>
+    <span>бесплатно</span>
+  </div>
+  <div class="qr">
+    <img src="qr.png" alt="QR-код">
+    <div class="qrtext">
+      <b>osu.schedule.imiron.ru</b>
+      <span>наведи камеру или открой в браузере<br>листай дальше — покажу, что умеет</span>
+    </div>
+  </div>
+  <div class="footer">
+    <span class="url">739 групп · 723 преподавателя<small>уже в приложении</small></span>
+    <span class="next">1 / 6 →</span>
+  </div>
+</section>
+
+<!-- 2. Поиск -->
+<section class="slide">
+  <span class="kicker"><span class="dot"></span> поиск</span>
+  <h1 class="small">Группа находится<br>с трёх букв</h1>
+  <p class="lede">Не нужно помнить, на каком факультете твоя группа. Пишешь начало названия — сразу подсказки.</p>
+  <div class="mock">
+    <div class="searchbar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      26ПИ<span class="caret"></span>
+    </div>
+    <div class="suggest">
+      <div class="sug sug--on"><span class="tdot"></span><b>26ПИ(б)РКСиЦР</b><small>ИМИТ · 1 курс</small></div>
+      <div class="sug"><span class="tdot"></span><b>26ПИ(б)Эк</b><small>ИМИТ · 1 курс</small></div>
+      <div class="sug"><span class="tdot"></span><b>26ПИнж(б)-1</b><small>ИМИТ · 1 курс</small></div>
+    </div>
+  </div>
+  <div class="footer">
+    <span class="url">osu.schedule.imiron.ru<small>тап по подсказке — и расписание открыто</small></span>
+    <span class="next">2 / 6 →</span>
+  </div>
+</section>
+
+<!-- 3. Цвета и следующая пара -->
+<section class="slide">
+  <span class="kicker"><span class="dot"></span> расписание</span>
+  <h1 class="small">Цвета как<br>в бумажном</h1>
+  <p class="lede">Лекция — зелёная, практика — жёлтая, лабораторная — красная. Под парой видно, когда предмет будет в следующий раз.</p>
+  <div class="mock">
+    <div class="lesson lesson--l">
+      <b>Информатика</b>
+      <span class="pill">лекция</span>
+      <div class="meta">08:00–09:30 · 1-403 · Гришина Л.С.</div>
+      <div class="nextline">следующая: пн, 7 дек · 11:20 · 3-305а</div>
+    </div>
+    <div class="lesson lesson--pr">
+      <b>Математика</b>
+      <span class="pill">практика</span>
+      <div class="meta">09:40–11:10 · 1-421 · Харитонова С.В.</div>
+    </div>
+    <div class="lesson lesson--lb">
+      <b>Основы программирования</b>
+      <span class="pill">лабораторная</span>
+      <div class="meta">11:20–12:50 · 3-306 · Тагирова Л.Ф.</div>
+    </div>
+  </div>
+  <div class="footer">
+    <span class="url">неделя · семестр · день<small>и прошлые недели тоже можно смотреть</small></span>
+    <span class="next">3 / 6 →</span>
+  </div>
+</section>
+
+<!-- 4. Связи и корпуса -->
+<section class="slide">
+  <span class="kicker"><span class="dot"></span> связи</span>
+  <h1 class="small">Из пары —<br>сразу в корпус</h1>
+  <p class="lede">Преподаватель, аудитория и корпус связаны ссылками. Из расписания группы выходишь на расписание преподавателя и на адрес.</p>
+  <div class="mock">
+    <div class="lesson lesson--l" style="margin-top:0">
+      <b>Системы управления базами данных</b>
+      <span class="pill">лекция</span>
+      <div class="row">
+        <span class="pillink accent">3-306</span>
+        <span class="pillink">Горбачев Д.В.</span>
+      </div>
+    </div>
+    <div class="lesson lesson--pr" style="margin-top:22px">
+      <b>Корпус 3 · пр. Победы, 13</b>
+      <div class="meta">2 этаж · 11 аудиторий · автобусы 21, 45, 56</div>
+    </div>
+  </div>
+  <div class="footer">
+    <span class="url">корпуса и деканаты<small>адреса, транспорт, контакты подразделений</small></span>
+    <span class="next">4 / 6 →</span>
+  </div>
+</section>
+
+<!-- 5. Уведомления и домашка -->
+<section class="slide">
+  <span class="kicker"><span class="dot"></span> каждый вечер</span>
+  <h1 class="small">Напомнит,<br>что завтра</h1>
+  <p class="lede">Вечером приходит расписание следующего дня. Тап по уведомлению открывает именно завтра — не сегодня.</p>
+  <div class="pushmock">
+    <div class="ic">🎓</div>
+    <div>
+      <b>Завтра, четверг, 3 декабря · 26ПИ(б)РКСиЦР</b>
+      <p>1-403 · 08:00 — Информатика (лекция)<br>3-306 · 09:40 — Основы&nbsp;прог.&nbsp;(лабораторная)</p>
+    </div>
+  </div>
+  <div class="hw">
+    <b>домашка</b>
+    Лаба №5: связный список — сдать до 8 декабря
+  </div>
+  <div class="footer">
+    <span class="url">домашка отдельным экраном<small>записал под парой — увидел в списке</small></span>
+    <span class="next">5 / 6 →</span>
+  </div>
+</section>
+
+<!-- 6. Финал -->
+<section class="slide">
+  <span class="kicker"><span class="dot"></span> готово</span>
+  <h1>Открывай<br><span class="accent">с телефона</span></h1>
+  <p class="lede">Добавь на главный экран — будет как обычное приложение: иконка, полный экран, работа без интернета.</p>
+  <div class="qr">
+    <img src="qr.png" alt="QR-код">
+    <div class="qrtext">
+      <b>osu.schedule.imiron.ru</b>
+      <span>Safari: «Поделиться» → «На экран Домой»<br>Chrome: меню → «Установить приложение»</span>
+    </div>
+  </div>
+  <div class="chips" style="margin-top:44px">
+    <span>группа · преподаватель · аудитория</span>
+    <span>зачёты и экзамены</span>
+  </div>
+  <div class="footer">
+    <span class="url">сделал imiron.ru<small>проект неофициальный, данные — с сайта вуза</small></span>
+    <span class="next">6 / 6</span>
+  </div>
+</section>
+
+</body>
+</html>
