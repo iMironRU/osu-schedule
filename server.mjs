@@ -9,7 +9,7 @@
  * Запуск:  node server.mjs [--port 5173]
  */
 import http from 'node:http';
-import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync, readFileSync, chmodSync } from 'node:fs';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -130,6 +130,50 @@ const server = http.createServer(async (req, res) => {
       return json(res, { error: 'not_found' }, 404);
     } catch (e) {
       return json(res, { error: String(e.message || e) }, 400);
+    }
+  }
+
+  // ---- приём OAuth-токена Яндекса (страница /yandex.html) ----
+  // Токен появляется в адресе после согласия и «исчезает» на странице Яндекса,
+  // поэтому забираем его на своей странице и сохраняем сразу.
+  if (url.pathname === '/api/yandex/token' && req.method === 'POST') {
+    const readBody = () => new Promise((resolve) => {
+      let raw = '';
+      req.on('data', (c) => { raw += c; if (raw.length > 1e5) req.destroy(); });
+      req.on('end', () => { try { resolve(JSON.parse(raw || '{}')); } catch { resolve({}); } });
+    });
+    const body = await readBody();
+    const token = String(body.token || '').trim();
+    const origin = String(req.headers.origin || '');
+    const allowed = !origin || /^https?:\/\/(osu\.schedule\.imiron\.ru|localhost:5173)$/.test(origin);
+
+    if (!allowed) return json(res, { ok: false, error: 'чужой origin' }, 403);
+    if (!/^[\w.\-]{20,300}$/.test(token)) return json(res, { ok: false, error: 'токен не похож на токен' }, 400);
+
+    try {
+      const r = await fetch('https://api-metrika.yandex.net/management/v1/counters', {
+        headers: { Authorization: `OAuth ${token}`, 'Content-Type': 'application/x-yametrika+json' },
+      });
+      if (!r.ok) {
+        return json(res, { ok: false, error: `Метрика ответила HTTP ${r.status} — проверьте права metrika:read` }, 400);
+      }
+      const data = await r.json();
+      const counters = Array.isArray(data.counters) ? data.counters : [];
+      const stateDir = join(ROOT, 'state');
+      mkdirSync(stateDir, { recursive: true });
+      const tokenPath = join(stateDir, 'yandex-token.json');
+      writeFileSync(tokenPath,
+        JSON.stringify({ token, saved: new Date().toISOString(), counters: counters.map((c) => c.id) }, null, 2),
+        { mode: 0o600 });
+      try { chmodSync(tokenPath, 0o600); } catch { /* не критично */ }
+      console.log(`yandex: токен сохранён (счётчиков видно: ${counters.length})`);
+      return json(res, {
+        ok: true,
+        counters: counters.length,
+        list: counters.slice(0, 12).map((c) => ({ id: c.id, site: c.site || '', name: c.name || '' })),
+      });
+    } catch (e) {
+      return json(res, { ok: false, error: String(e.message || e) }, 502);
     }
   }
 

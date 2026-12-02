@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Доступ к Яндекс.Метрике — Расписание ОГУ</title>
+<style>
+  :root { color-scheme: dark light; }
+  body {
+    margin: 0; min-height: 100vh;
+    display: grid; place-items: center;
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0f172a; color: #e2e8f0; padding: 24px;
+  }
+  .card {
+    max-width: 520px; width: 100%;
+    background: #182234; border: 1px solid #24314a;
+    border-radius: 20px; padding: 28px 24px;
+  }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  p { margin: 0 0 10px; color: #94a3b8; }
+  .ok { color: #4ade80; }
+  .err { color: #f87171; }
+  code { background: #0f172a; padding: 2px 6px; border-radius: 6px; font-size: 14px; }
+  a { color: #a5b4fc; }
+  ul { margin: 8px 0 0; padding-left: 20px; color: #94a3b8; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1 id="title">Проверяю доступ…</h1>
+  <p id="text">Токен читается из адреса и отправляется на сервер приложения.</p>
+  <div id="extra"></div>
+</div>
+<script>
+(async () => {
+  const title = document.getElementById('title');
+  const text = document.getElementById('text');
+  const extra = document.getElementById('extra');
+
+  // токен приходит во фрагменте: #access_token=...&token_type=bearer&expires_in=...
+  const hash = location.hash.startsWith('#') ? location.hash.slice(1) : '';
+  const params = new URLSearchParams(hash);
+  const token = params.get('access_token') || '';
+
+  // сразу убираем токен из адресной строки и истории
+  const clean = () => history.replaceState({}, '', location.pathname);
+
+  if (!token) {
+    clean();
+    title.textContent = 'Токена в адресе нет';
+    title.className = 'err';
+    text.innerHTML = 'Похоже, доступ не подтвердили или ссылка открыта повторно. ' +
+      'Откройте ссылку из инструкции ещё раз и нажмите «Разрешить».';
+    return;
+  }
+
+  try {
+    const r = await fetch('/api/yandex/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    const j = await r.json().catch(() => ({}));
+    clean();
+
+    if (j.ok) {
+      title.textContent = 'Готово ✅';
+      title.className = 'ok';
+      text.innerHTML = 'Токен сохранён на сервере и проверен через API Метрики. ' +
+        'Счётчиков видно: <b>' + j.counters + '</b>. Можно закрыть страницу.';
+      if (Array.isArray(j.list) && j.list.length) {
+        extra.innerHTML = '<ul>' + j.list.map((c) =>
+          '<li><code>' + c.id + '</code> — ' + (c.site || 'без сайта') + ' · ' + (c.name || '') + '</li>'
+        ).join('') + '</ul>';
+      }
+    } else {
+      title.textContent = 'Не получилось';
+      title.className = 'err';
+      text.textContent = 'Сервер ответил: ' + (j.error || r.status);
+    }
+  } catch (e) {
+    clean();
+    title.textContent = 'Нет связи с сервером';
+    title.className = 'err';
+    text.textContent = String(e.message || e);
+  }
+})();
+</script>
+</body>
+</html>
