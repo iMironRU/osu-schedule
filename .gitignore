@@ -5,3 +5,5 @@ recon/
 .DS_Store
 *.log
 web/build.json
+state/
+node_modules/

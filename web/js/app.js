@@ -22,6 +22,87 @@ const KIND_LABEL = {
 
 let BUILD = null;        // { commit, branch, date } из /build.json
 let mirSvg = '';         // кэш инлайн-знака «Сделано в России»
+
+/* ------------------------------------------------------------ уведомления */
+const PUSH_TIMES = ['18:00', '19:00', '20:00', '21:00'];
+const pushInfo = {
+  supported: typeof Notification !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window,
+  sub: null,
+  time: localStorage.getItem('osu.pushTime') || '19:00',
+  busy: false,
+  error: '',
+};
+
+function urlBase64ToUint8Array(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function loadPushInfo() {
+  if (!pushInfo.supported) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    pushInfo.sub = sub || null;
+    if (sub) {
+      const r = await fetch(`/api/push/status?endpoint=${encodeURIComponent(sub.endpoint)}`);
+      const j = await r.json();
+      if (j.subscribed) {
+        pushInfo.time = j.time || pushInfo.time;
+        localStorage.setItem('osu.pushTime', pushInfo.time);
+      }
+    }
+  } catch (e) {
+    pushInfo.error = String(e.message || e);
+  }
+}
+
+async function enablePush(time) {
+  if (!pushInfo.supported) throw new Error('Браузер не поддерживает push');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Разрешение на уведомления не выдано');
+  const reg = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  const { key } = await (await fetch('/api/push/vapid')).json();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(key),
+    });
+  }
+  const r = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      subscription: sub.toJSON(),
+      groups: favList().map((f) => String(f.id)),
+      time,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Yekaterinburg',
+      notifyEmpty: false,
+    }),
+  });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw new Error(j.error || 'сервер не принял подписку');
+  pushInfo.sub = sub;
+  pushInfo.time = time;
+  localStorage.setItem('osu.pushTime', time);
+}
+
+async function disablePush() {
+  const reg = await navigator.serviceWorker.getRegistration('/');
+  const sub = reg ? await reg.pushManager.getSubscription() : null;
+  if (sub) {
+    await fetch('/api/push/unsubscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    }).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  }
+  pushInfo.sub = null;
+}
 let buildChecked = null; // результат проверки обновления
 
 const state = {
@@ -1025,6 +1106,11 @@ function screenSettings() {
 
   const pref = themePref();
   const favs = favList();
+  // состояние подписки догружаем и перерисовываем, если оно изменилось
+  if (pushInfo.supported && !pushInfo.checked) {
+    pushInfo.checked = true;
+    loadPushInfo().then(() => { if (state.route.name === 'settings') screenSettings(); });
+  }
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const gen = state.index?.generated ? new Date(state.index.generated) : null;
   const groupName = (id) => state.index?.groups.find((g) => g.id === String(id))?.name || 'Группа';
@@ -1073,6 +1159,26 @@ function screenSettings() {
         <div class="sub" id="installHint" style="margin-top:8px" ${installPrompt ? 'hidden' : ''}>
           На iPhone: «Поделиться» → «На экран Домой». В Chrome на Android — меню → «Установить приложение».
         </div>` : ''}
+
+      <div class="section-title">Уведомления</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px" id="pushInfoList">
+          <div class="info-row">${ICON.info}<div><small>Вечером</small>${
+            !pushInfo.supported ? 'браузер не поддерживает уведомления'
+            : pushInfo.sub ? `включены на ${esc(pushInfo.time)}` : 'выключены'}</div></div>
+          ${pushInfo.sub && !favs.length ? '<div class="info-row">' + ICON.pin + '<div><small>Группы</small>добавьте группы в избранное — по ним и придёт расписание</div></div>' : ''}
+        </div>
+      </div>
+      ${pushInfo.supported ? `
+        <div class="chips" style="margin-top:10px">
+          ${pushInfo.sub
+            ? '<button class="chip" id="pushOff">Выключить</button><button class="chip" id="pushTest">Проверить</button>'
+            : '<button class="chip chip--accent" id="pushOn">Включить уведомления</button>'}
+          <select class="chip" id="pushTime" aria-label="Время уведомления">
+            ${PUSH_TIMES.map((t) => `<option value="${t}" ${t === pushInfo.time ? 'selected' : ''}>в ${t}</option>`).join('')}
+          </select>
+        </div>
+        <div class="sub" id="pushMsg" style="margin-top:8px" hidden></div>` : ''}
 
       <div class="section-title">Данные</div>
       <div class="chips">
@@ -1156,6 +1262,64 @@ function screenSettings() {
     localStorage.removeItem('osu.index.v1');
     toast('Обновляем справочники…');
     setTimeout(() => location.reload(), 400);
+  });
+
+  const pushMsg = (text, isError = false) => {
+    const el = $('#pushMsg');
+    if (!el) return;
+    el.hidden = false;
+    el.textContent = text;
+    el.style.color = isError ? '#ef4444' : '';
+  };
+
+  $('#pushTime')?.addEventListener('change', async (e) => {
+    const time = e.target.value;
+    localStorage.setItem('osu.pushTime', time);
+    pushInfo.time = time;
+    if (!pushInfo.sub) return;
+    try {
+      pushInfo.busy = true;
+      await enablePush(time);          // повторная подписка обновляет время
+      pushMsg(`Уведомления будут приходить в ${time}`);
+      screenSettings();
+    } catch (err) {
+      pushMsg(String(err.message || err), true);
+    }
+  });
+
+  $('#pushOn')?.addEventListener('click', async () => {
+    try {
+      pushMsg('Подключаем…');
+      await enablePush(pushInfo.time);
+      screenSettings();
+      toast(`Уведомления в ${pushInfo.time}`);
+    } catch (err) {
+      pushMsg(String(err.message || err), true);
+    }
+  });
+
+  $('#pushOff')?.addEventListener('click', async () => {
+    try {
+      await disablePush();
+      screenSettings();
+      toast('Уведомления выключены');
+    } catch (err) {
+      pushMsg(String(err.message || err), true);
+    }
+  });
+
+  $('#pushTest')?.addEventListener('click', async () => {
+    try {
+      const r = await fetch('/api/push/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: pushInfo.sub?.endpoint }),
+      });
+      const j = await r.json();
+      pushMsg(j.ok ? 'Отправлено — проверьте уведомления' : 'Не удалось отправить', !j.ok);
+    } catch (err) {
+      pushMsg(String(err.message || err), true);
+    }
   });
 
   $('#checkBuild')?.addEventListener('click', async () => {

@@ -20,7 +20,15 @@ echo "→ версия $COMMIT$DIRTY ($BRANCH), $DATE"
 
 rsync -az --delete \
   --exclude '.cache' --exclude 'recon' --exclude '.git' --exclude 'scraper' \
-  server.mjs package.json web "$HOST:$DIR/"
+  --exclude 'node_modules' --exclude 'state' \
+  server.mjs package.json web server "$HOST:$DIR/"
 
-ssh "$HOST" "chown -R osuapp:osuapp $DIR && systemctl restart osu-schedule && sleep 2 && systemctl is-active osu-schedule"
+# юнит держим в синхроне с репозиторием
+scp -q deploy/osu-schedule.service "$HOST:/etc/systemd/system/osu-schedule.service"
+ssh "$HOST" "systemctl daemon-reload"
+
+# зависимости сервера (web-push) ставим на месте
+ssh "$HOST" "cd $DIR && npm install --omit=dev --no-audit --no-fund --silent >/dev/null 2>&1 || true
+  mkdir -p $DIR/state && chown -R osuapp:osuapp $DIR
+  systemctl restart osu-schedule && sleep 2 && systemctl is-active osu-schedule"
 echo "✔ выложено: https://osu.schedule.imiron.ru  (версия $COMMIT$DIRTY)"

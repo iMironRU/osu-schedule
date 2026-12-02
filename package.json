@@ -10,5 +10,10 @@
     "data": "node scraper/build_data.mjs --out web/data",
     "verify": "node scraper/verify_teachers.mjs web/data/index.json 40"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
+  }
 }

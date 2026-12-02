@@ -22,7 +22,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
-ReadWritePaths=/opt/osu-schedule/.cache
+ReadWritePaths=/opt/osu-schedule/.cache /opt/osu-schedule/state
 
 [Install]
 WantedBy=multi-user.target

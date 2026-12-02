@@ -13,6 +13,7 @@ import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync, readF
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { createPush } from './server/push.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const WEB = join(ROOT, 'web');
@@ -77,12 +78,51 @@ async function proxySchedule(qs, res) {
   }
 }
 
+function json(res, data, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+  res.end(JSON.stringify(data));
+}
+
+const push = createPush({ stateDir: join(ROOT, 'state'), port: PORT });
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
 
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end('{"ok":true}');
+  }
+
+  // ---- уведомления (Web Push) ----
+  if (url.pathname.startsWith('/api/push/')) {
+    const readJson = () => new Promise((resolve) => {
+      let raw = '';
+      req.on('data', (c) => { raw += c; if (raw.length > 1e6) req.destroy(); });
+      req.on('end', () => { try { resolve(JSON.parse(raw || '{}')); } catch { resolve({}); } });
+    });
+
+    try {
+      if (url.pathname === '/api/push/vapid' && req.method === 'GET') {
+        return json(res, { key: push.publicKey(), subject: process.env.VAPID_SUBJECT || 'mailto:post@mail.osu.ru' });
+      }
+      if (url.pathname === '/api/push/subscribe' && req.method === 'POST') {
+        return json(res, push.subscribe(await readJson()));
+      }
+      if (url.pathname === '/api/push/unsubscribe' && req.method === 'POST') {
+        const body = await readJson();
+        return json(res, push.unsubscribe(body.endpoint));
+      }
+      if (url.pathname === '/api/push/status' && req.method === 'GET') {
+        return json(res, push.status(url.searchParams.get('endpoint') || ''));
+      }
+      if (url.pathname === '/api/push/test' && req.method === 'POST') {
+        const body = await readJson();
+        return json(res, await push.sendTest(body.endpoint));
+      }
+      return json(res, { error: 'not_found' }, 404);
+    } catch (e) {
+      return json(res, { error: String(e.message || e) }, 400);
+    }
   }
 
   if (url.pathname === '/api/schedule') {
@@ -119,4 +159,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`▸ Расписание ОГУ: http://localhost:${PORT}`);
+  push.start();
 });

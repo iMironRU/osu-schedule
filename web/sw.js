@@ -5,7 +5,7 @@
      data/index.json            — network-first, фолбэк кэш
      расписания (osu.ru/api)    — network-first, фолбэк кэш (офлайн)
    ============================================================ */
-const VERSION = 'v1.4.0';
+const VERSION = 'v1.5.0';
 const SHELL = `osu-shell-${VERSION}`;
 const DATA = `osu-data-${VERSION}`;
 const RUNTIME = `osu-runtime-${VERSION}`;
@@ -102,16 +102,51 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // оболочка
+  // оболочка: сеть в приоритете, кэш — когда сети нет
   if (url.origin === location.origin) {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL);
-      const hit = await cache.match(request, { ignoreSearch: true });
-      const network = fetch(request).then((res) => {
+      try {
+        const res = await fetch(request);
         if (res.ok) cache.put(request, res.clone());
         return res;
-      }).catch(() => hit);
-      return hit || network;
+      } catch {
+        return (await cache.match(request, { ignoreSearch: true }))
+          || (await cache.match('index.html'))
+          || Response.error();
+      }
     })());
   }
+});
+
+
+/* ---------------------------------------------------------- уведомления */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'Расписание', body: '' }; }
+  const title = data.title || 'Расписание ОГУ';
+  const body = data.body || '';
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    tag: data.tag || 'osu-schedule',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    data: { url: data.url || '/' },
+    renotify: false,
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || '/';
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) {
+      if ('focus' in c) {
+        c.navigate(url).catch(() => {});
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
 });
