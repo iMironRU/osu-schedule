@@ -1340,7 +1340,7 @@ function screenSettings() {
       <div class="card card--pad0">
         <div class="info-list" style="padding:4px 16px">
           <div class="info-row">${ICON.book}<div><small>Записей</small>${hwList().length
-            ? `${hwList().length} <span class="sub">(не закрыто: ${hwPending()})</span>`
+            ? `${hwList().length} ${plural(hwList().length, 'запись', 'записи', 'записей')}, не закрыто ${hwPending()}`
             : 'пока нет'}</div></div>
           <div class="info-row">${ICON.info}<div><small>Где хранится</small>в этом браузере — без сервера и без входа${
             pushInfo.sub ? ', а при включённых уведомлениях копия уходит на сервер приложения для напоминаний' : ''}</div></div>
