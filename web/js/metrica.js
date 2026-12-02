@@ -43,7 +43,9 @@
       clickmap: true,
       trackLinks: true,
       accurateTrackBounce: true,
-      webvisor: true,
+      // вебвизор выключен в самом счётчике: записи сессий тут не нужны,
+      // включать только вместе с настройкой счётчика в кабинете
+      webvisor: false,
       trackHash: false,
       defer: true,
       ecommerce: false,

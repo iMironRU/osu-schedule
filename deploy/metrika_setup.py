@@ -25,7 +25,7 @@ from typing import NoReturn
 
 API = 'https://api-metrika.yandex.net/management/v1'
 DOMAIN = 'osu.schedule.imiron.ru'
-VAULT_PATH = 'secret/services/yandex'
+VAULT_PATH = 'services/yandex'
 VAULT_ADDR = os.environ.get('VAULT_ADDR', 'https://vault.ubitek.ru')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -91,7 +91,7 @@ def store_vault(token):
     payload = json.dumps({'data': {'metrika_token': token, 'service': 'yandex-metrika',
                                    'note': 'OAuth-токен для API Метрики (metrika:read/write)'}})
     req = urllib.request.Request(
-        f'{VAULT_ADDR}/v1/{VAULT_PATH}',
+        f'{VAULT_ADDR}/v1/secret/data/{VAULT_PATH}',
         data=payload.encode('utf-8'),
         method='POST',
         headers={'X-Vault-Token': open(vtoken_path).read().strip(),
@@ -106,9 +106,7 @@ def store_vault(token):
 
 
 def create_counter(token):
-    body = {'counter': {'name': 'Расписание ОГУ', 'site': DOMAIN,
-                        'code_options': {'clickmap': True, 'track_links': True,
-                                         'accurate_track_bounce': True, 'webvisor': True}}}
+    body = {'counter': {'name': 'Расписание ОГУ', 'site': DOMAIN}}
     j = api(token, '/counters', 'POST', body)
     cid = j['counter']['id']
     print(f'✔ создан счётчик {cid} для {DOMAIN}')
@@ -121,7 +119,7 @@ def create_goals(token, cid, existing):
         if any(g.get('name') == name for g in existing):
             print(f'  цель «{name}» уже есть')
             continue
-        body = {'goal': {'name': name, 'type': 'step',
+        body = {'goal': {'name': name, 'type': 'url',
                          'conditions': [{'type': 'contain', 'url': path}]}}
         try:
             api(token, f'/counter/{cid}/goals', 'POST', body)
