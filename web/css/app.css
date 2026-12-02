@@ -343,7 +343,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 
 .lesson {
   position: relative;
-  background: var(--surface);
+  background: color-mix(in srgb, var(--kind-color, var(--accent)) 7%, var(--surface));
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 12px 14px;
@@ -353,19 +353,49 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 .lesson::before {
   content: "";
   position: absolute; inset: 0 auto 0 0;
-  width: 4px;
+  width: 5px;
   background: var(--kind-color, var(--accent));
 }
-.lesson--l { --kind-color: #4f46e5; }
-.lesson--pr { --kind-color: #0ea5e9; }
-.lesson--lb { --kind-color: #10b981; }
-.lesson--exam { --kind-color: #ef4444; }
-.lesson--credit { --kind-color: #f59e0b; }
-.lesson--other { --kind-color: #94a3b8; }
+/* Тип занятия: лекция — зелёная, практика — жёлтая, лабораторная — красная.
+   Так студенты привыкли видеть в бумажном расписании, не переучиваем их. */
+.lesson--l { --kind-color: #16a34a; --kind-ink: #15803d; }
+.lesson--pr { --kind-color: #eab308; --kind-ink: #a16207; }
+.lesson--lb { --kind-color: #dc2626; --kind-ink: #b91c1c; }
+.lesson--exam { --kind-color: #7c3aed; --kind-ink: #6d28d9; }
+.lesson--credit { --kind-color: #2563eb; --kind-ink: #1d4ed8; }
+.lesson--other { --kind-color: #94a3b8; --kind-ink: #64748b; }
+
+html[data-theme="dark"] .lesson--l { --kind-color: #22c55e; --kind-ink: #86efac; }
+html[data-theme="dark"] .lesson--pr { --kind-color: #facc15; --kind-ink: #fde68a; }
+html[data-theme="dark"] .lesson--lb { --kind-color: #ef4444; --kind-ink: #fca5a5; }
+html[data-theme="dark"] .lesson--exam { --kind-color: #a78bfa; --kind-ink: #c4b5fd; }
+html[data-theme="dark"] .lesson--credit { --kind-color: #60a5fa; --kind-ink: #93c5fd; }
+html[data-theme="dark"] .lesson--other { --kind-color: #94a3b8; --kind-ink: #cbd5e1; }
+
+/* цвет типа виден не только полоской слева: подложка карточки и пилюля */
+.kind-dot {
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: 1px;
+  background: var(--kind-color, var(--accent));
+}
 
 .lesson__title { font-weight: 650; font-size: 15px; line-height: 1.3; }
 .lesson__kind {
-  font-size: 12px; color: var(--muted); margin-top: 2px;
+  display: inline-flex; align-items: center; gap: 5px;
+  margin-top: 6px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  font-size: 11.5px; font-weight: 650;
+  color: var(--kind-ink, var(--muted));
+  background: color-mix(in srgb, var(--kind-color, var(--accent)) 16%, var(--surface));
+}
+.lesson__kind::before {
+  content: "";
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--kind-color, var(--accent));
 }
 .lesson__links {
   display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px;
@@ -450,6 +480,20 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
   cursor: default;
 }
 .week-cell b { display: block; font-weight: 650; margin-bottom: 2px; }
+.week-cell__kinds { display: flex; gap: 4px; margin-bottom: 3px; }
+.week-cell__kinds .kind-dot { margin-right: 0; width: 8px; height: 8px; }
+
+/* блок точек фиксированной ширины: названия предметов начинаются с одной оси */
+.kind-dots { display: inline-flex; gap: 3px; min-width: 26px; margin-right: 5px; vertical-align: 1px; }
+.kind-dots .kind-dot { margin-right: 0; }
+
+/* легенда цветов над сеткой недели */
+.kind-legend {
+  display: flex; flex-wrap: wrap; gap: 14px;
+  margin: 2px 0 10px 2px;
+  font-size: 11.5px; color: var(--muted);
+}
+.kind-legend .kind-dot { margin-right: 5px; }
 .week-cell span { color: var(--muted); font-size: 11px; }
 .week-cell--today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 

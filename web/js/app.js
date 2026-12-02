@@ -655,9 +655,12 @@ function renderTabContent() {
           <button class="chip chip--ghost" id="weekNext">→</button>
         </span>
       </div>`;
+    const weekKinds = [...new Set(week.flatMap((d) => d.pairs.flatMap((p) => p.items.map((x) => x.kind))))];
+    const legend = weekKinds.length > 1 ? `
+      <div class="kind-legend">${weekKinds.map((k) => `<span><i class="kind-dot lesson--${k}"></i>${esc(KIND_LABEL[k] || k)}</span>`).join('')}</div>` : '';
     const narrow = window.matchMedia('(max-width: 640px)').matches;
     if (narrow) {
-      host.innerHTML = nav + week.map((d) => (d.pairs.length ? dayBlock(d) :
+      host.innerHTML = nav + legend + week.map((d) => (d.pairs.length ? dayBlock(d) :
         `<div class="day-label"><h2>${WEEKDAYS_SHORT[parseYmd(d.date).getDay()]}</h2><span>нет пар</span></div>`)).join('');
     } else {
       const maxPair = Math.max(1, ...week.flatMap((d) => d.pairs.map((p) => p.n)));
@@ -677,13 +680,17 @@ function renderTabContent() {
           const title = uniq.length === 1 ? uniq[0] : uniq.join(' / ');
           const sub = [it.room?.name, kind === 'group' ? it.teacher?.name.split(' ')[0] : null]
             .filter(Boolean).join(' · ');
+          const kinds = [...new Set(p.items.map((x) => x.kind))];
+          const dots = kinds.length > 1
+            ? `<span class="week-cell__kinds">${kinds.map((k) => `<i class="kind-dot lesson--${k}" title="${esc(KIND_LABEL[k] || '')}"></i>`).join('')}</span>`
+            : `<i class="kind-dot lesson--${kinds[0]}" title="${esc(KIND_LABEL[kinds[0]] || '')}"></i>`;
           rows.push(`<div class="week-cell${d.date === todayStr ? ' week-cell--today' : ''}" data-date="${d.date}">
-              <b>${esc(title)}</b>
+              <b>${dots}${esc(title)}</b>
               <span>${esc(sub)}${multi ? ' · по подгр.' : ''}</span>
             </div>`);
         }
       }
-      host.innerHTML = nav + `<div class="week-grid">
+      host.innerHTML = nav + legend + `<div class="week-grid">
           <div></div>${week.map((d) => `<div class="week-grid__head${d.date === todayStr ? ' week-grid__head--today' : ''}">${WEEKDAYS_SHORT[parseYmd(d.date).getDay()]}<br><span style="font-weight:500">${parseYmd(d.date).getDate()}</span></div>`).join('')}
           ${rows.join('')}
         </div>`;
@@ -732,6 +739,7 @@ function renderTabContent() {
   const dayRow = (d, i) => {
     const rel = relLabel(d.date);
     const names = [...new Set(d.pairs.flatMap((p) => p.items.map((x) => x.name)))];
+    const dayKinds = [...new Set(d.pairs.flatMap((p) => p.items.map((x) => x.kind)))];
     const short = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
     const first = d.pairs[0]?.time.split('–')[0] || '';
     const last = d.pairs[d.pairs.length - 1]?.time.split('–')[1] || '';
@@ -740,7 +748,7 @@ function renderTabContent() {
         <summary>
           <span class="term-day__date">${esc(WEEKDAYS_SHORT[parseYmd(d.date).getDay()])}, ${esc(fmtDay(d.date, { withWeekday: false }))}${rel ? ` <em>${esc(rel)}</em>` : ''}</span>
           <span class="term-day__meta">${d.pairs.length} ${plural(d.pairs.length, 'пара', 'пары', 'пар')} · ${first}–${last}</span>
-          <span class="term-day__list">${esc(short)}</span>
+          <span class="term-day__list"><span class="kind-dots">${dayKinds.map((k) => `<i class="kind-dot lesson--${k}" title="${esc(KIND_LABEL[k] || '')}"></i>`).join('')}</span>${esc(short)}</span>
         </summary>
         <div class="term-day__body"></div>
       </details>`;
