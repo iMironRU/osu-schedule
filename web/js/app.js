@@ -235,6 +235,9 @@ const ICON = {
    Адреса без решётки: /g/26pi-b-rksicr, /t/grishina-l-s, /r/3-306, /settings.
    Переходы внутри приложения — pushState + наш роутер, без перезагрузки. */
 function navigate(path, { replace = false } = {}) {
+  // старые ссылки вида «#/g/слаг»: pushState с хешем оставил бы pathname = «/»
+  // и экран не менялся бы — ровно так ломался выбор группы из подсказок
+  if (path.startsWith('#')) path = path.slice(1) || '/';
   if (path === location.pathname + location.search) { route(); return; }
   if (replace) history.replaceState({}, '', path);
   else history.pushState({}, '', path);
@@ -518,6 +521,44 @@ function segControl() {
     </div>`;
 }
 
+// «следующая пара по этому предмету» — индекс по названию дисциплины,
+// строится один раз на загруженное расписание
+const nextIndex = new Map();
+
+function buildNextIndex(days) {
+  nextIndex.clear();
+  for (const d of days) {
+    for (const p of d.pairs) {
+      for (const it of p.items) {
+        const key = String(it.name || '').trim().toLowerCase();
+        if (!key) continue;
+        if (!nextIndex.has(key)) nextIndex.set(key, []);
+        nextIndex.get(key).push({ date: d.date, n: p.n, time: p.time, room: it.room?.name || '', kind: it.kind });
+      }
+    }
+  }
+  for (const list of nextIndex.values()) {
+    list.sort((a, b) => (a.date === b.date ? a.n - b.n : a.date < b.date ? -1 : 1));
+  }
+}
+
+function nextFor(name, date, n) {
+  const list = nextIndex.get(String(name || '').trim().toLowerCase());
+  if (!list) return null;
+  return list.find((x) => x.date > date || (x.date === date && x.n > n)) || null;
+}
+
+const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+function fmtNextOccurrence(x) {
+  const d = parseYmd(x.date);
+  const dow = String(WEEKDAYS_SHORT[d.getDay()] || '').toLowerCase();
+  const rel = relLabel(x.date);
+  const when = rel ? `${rel}, ${dow}` : `${dow}, ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+  const time = (x.time || '').split('–')[0];
+  return [when, time, x.room].filter(Boolean).join(' · ');
+}
+
 function lessonCard(kind, item, opts = {}) {
   const { showGroup = false, showTeacher = true, showRoom = true } = opts;
   const parts = [];
@@ -538,23 +579,47 @@ function lessonCard(kind, item, opts = {}) {
     </div>`;
 }
 
-function pairsHtml(day) {
+function pairsHtml(day, { showNext = true } = {}) {
   const kind = state.route.kind;
   return `
     <div class="pairs">
-      ${day.pairs.map((p) => `
+      ${day.pairs.map((p) => {
+        // «когда в следующий раз» — по одной строке на предмет, а не на каждую подгруппу
+        const seen = new Set();
+        const nameCount = new Map();
+        for (const it of p.items) {
+          const k = String(it.name || '').trim().toLowerCase();
+          nameCount.set(k, (nameCount.get(k) || 0) + 1);
+        }
+        const nextLines = showNext ? p.items
+          .filter((it) => {
+            const k = String(it.name || '').trim().toLowerCase();
+            if (!k || seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          })
+          .map((it) => ({ name: it.name, next: nextFor(it.name, day.date, p.n) }))
+          // у физкультуры подгруппы сидят в разных залах: аудиторию не показываем, чтобы не соврать
+          .filter((x) => x.next)
+          .map((x) => ({ ...x, next: nameCount.get(String(x.name).trim().toLowerCase()) > 1
+            ? { ...x.next, room: '' } : x.next })) : [];
+        return `
         <div class="pair">
           <div class="pair__time">
             <span class="pair__num">${p.n} пара</span>
             <b>${esc(p.time.split('–')[0] || '')}</b>
             <span>${esc(p.time.split('–')[1] || '')}</span>
           </div>
-          <div>${p.items.map((it) => lessonCard(kind, it, {
-            showGroup: kind !== 'group',
-            showTeacher: kind !== 'teacher',
-            showRoom: kind !== 'room',
-          })).join('')}</div>
-        </div>`).join('')}
+          <div>
+            ${p.items.map((it) => lessonCard(kind, it, {
+              showGroup: kind !== 'group',
+              showTeacher: kind !== 'teacher',
+              showRoom: kind !== 'room',
+            })).join('')}
+            ${nextLines.map((x) => `<div class="pair__next">${ICON.clock}<span>следующая${nextLines.length > 1 ? ` «${esc(x.name)}»` : ''}: ${esc(fmtNextOccurrence(x.next))}</span></div>`).join('')}
+          </div>
+        </div>`;
+      }).join('')}
     </div>`;
 }
 
@@ -902,6 +967,7 @@ function screenEntity(kind, id) {
 
   getSchedule(kind, ent.id).then((data) => {
     state.data = data;
+    buildNextIndex(data.days || []);
     renderTabContent();
     if (kind === 'room') renderRoomInfo(ent);
     if (data.stale) toast('Нет сети — показано сохранённое расписание');

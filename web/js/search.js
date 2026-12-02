@@ -111,7 +111,7 @@ export function buildIndex(data) {
       sub: [facShort.get(g.facultId), g.course].filter(Boolean).join(' · '),
       extra: `${facName.get(g.facultId) || ''} ${g.course || ''}`,
       text: compact(g.name),
-      href: `#/g/${ID2SLUG.group.get(String(g.id))}`,
+      href: `/g/${ID2SLUG.group.get(String(g.id))}`,
     });
   }
 
@@ -122,7 +122,7 @@ export function buildIndex(data) {
       sub: kafName.get(t.kafedraId) || '',
       extra: facShort.get(t.facultId) || '',
       text: compact(t.name),
-      href: `#/t/${ID2SLUG.teacher.get(String(t.id))}`,
+      href: `/t/${ID2SLUG.teacher.get(String(t.id))}`,
     });
   }
 
@@ -133,7 +133,7 @@ export function buildIndex(data) {
       sub: `корпус ${r.korpus} · ${r.storey} этаж`,
       extra: `${r.korpus} ${r.name}`,
       text: compact(r.name),
-      href: `#/r/${ID2SLUG.room.get(String(r.id))}`,
+      href: `/r/${ID2SLUG.room.get(String(r.id))}`,
     });
   }
 
