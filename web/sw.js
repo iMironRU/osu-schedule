@@ -5,7 +5,7 @@
      data/index.json            — network-first, фолбэк кэш
      расписания (osu.ru/api)    — network-first, фолбэк кэш (офлайн)
    ============================================================ */
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.3.0';
 const SHELL = `osu-shell-${VERSION}`;
 const DATA = `osu-data-${VERSION}`;
 const RUNTIME = `osu-runtime-${VERSION}`;
@@ -20,6 +20,8 @@ const SHELL_FILES = [
   'js/search.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
+  'img/made-in-russia.png',
+  'img/made-in-russia-white.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
 ];

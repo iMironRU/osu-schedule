@@ -663,3 +663,34 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
   /* текущий день в сетке — лёгкая подложка по колонке */
   .week-grid__head--today { font-weight: 800; }
 }
+
+
+/* ---------------------------------------------------------- подпись автора */
+.brand-plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 26px auto 10px;
+  padding: 18px 16px;
+  max-width: 320px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color .15s ease, transform .12s ease;
+}
+.brand-plate:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.brand-plate:active { transform: scale(.99); }
+.brand-plate__mark { height: 46px; width: auto; display: block; }
+/* светлая тема — чёрный знак, тёмная — белый */
+.brand-plate__mark--dark { display: none; }
+html[data-theme="dark"] .brand-plate__mark--dark { display: block; }
+html[data-theme="dark"] .brand-plate__mark--light { display: none; }
+.brand-plate__text {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: .01em;
+}
+.brand-plate:hover .brand-plate__text { color: var(--accent); }

@@ -885,7 +885,13 @@ function screenSettings() {
           <div class="info-row">${ICON.user}<div><small>О проекте</small>неофициальное приложение, данные не изменяются</div></div>
         </div>
       </div>
-      <p class="sub" style="text-align:center;margin:18px 0 8px">Расписание вузов · версия 1.0</p>
+      <a class="brand-plate" href="https://imiron.ru" target="_blank" rel="noopener">
+        <img class="brand-plate__mark brand-plate__mark--dark" src="/img/made-in-russia-white.png"
+             alt="Сделано в России" title="Знак «Сделано в России» — студия Артемия Лебедева">
+        <img class="brand-plate__mark brand-plate__mark--light" src="/img/made-in-russia.png"
+             alt="Сделано в России" aria-hidden="true">
+        <span class="brand-plate__text">Сделано imiron.ru</span>
+      </a>
     </section>`;
 
   view.querySelectorAll('[data-set-theme]').forEach((b) => b.addEventListener('click', () => {
