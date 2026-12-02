@@ -4,10 +4,12 @@
 # Telegram из РФ напрямую недоступен — идём через локальный Hiddify (127.0.0.1:12334).
 # Токен берётся из ~/.hermes/.env, в вывод не попадает.
 #
-#   ./announce/send-telegram.sh [chat_id]
+#   ./announce/send-telegram.sh                        # два альбома + два ролика со звуком
+#   ./announce/send-telegram.sh "" silent              # только ролики без звука
 set -euo pipefail
 
 CHAT="${1:-$(grep -m1 '^TELEGRAM_HOME_CHANNEL=' "$HOME/.hermes/.env" | cut -d= -f2- | tr -d '"')}"
+WHAT="${2:-all}"        # all | silent
 TOKEN="$(grep -m1 '^TELEGRAM_BOT_TOKEN=' "$HOME/.hermes/.env" | cut -d= -f2- | tr -d '"')"
 PROXY="${PROXY:-http://127.0.0.1:12334}"
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -47,9 +49,14 @@ send_video() {
     | python3 -c "import json,sys; d=json.load(sys.stdin); print('видео', '$file', '→', 'ok, id '+str(d['result']['message_id']) if d.get('ok') else d)"
 }
 
-send_album "slide" "🎓 Расписание ОГУ — анонс. Вертикальные слайды 1080×1350 для карусели."
-send_album "square" "Квадратные версии тех же слайдов 1080×1080 — для сторис и постов."
-send_video "osu-anons-1080x1350.mp4" "Ролик из этих же слайдов, 33 секунды, музыка своя (сгенерирована, без лицензионных ограничений). 1080×1350" 1080 1350
-send_video "osu-anons-1080x1080.mp4" "Тот же ролик в квадрате 1080×1080." 1080 1080
+if [ "$WHAT" = "silent" ]; then
+  send_video "osu-anons-1080x1350-silent.mp4" "Тот же ролик без звука — 1080×1350, 33 секунды." 1080 1350
+  send_video "osu-anons-1080x1080-silent.mp4" "Без звука, квадрат 1080×1080." 1080 1080
+else
+  send_album "slide" "🎓 Расписание ОГУ — анонс. Вертикальные слайды 1080×1350 для карусели."
+  send_album "square" "Квадратные версии тех же слайдов 1080×1080 — для сторис и постов."
+  send_video "osu-anons-1080x1350.mp4" "Ролик из этих же слайдов, 33 секунды, музыка своя (сгенерирована, без лицензионных ограничений). 1080×1350" 1080 1350
+  send_video "osu-anons-1080x1080.mp4" "Тот же ролик в квадрате 1080×1080." 1080 1080
+fi
 
 echo "готово, чат ${CHAT}"
