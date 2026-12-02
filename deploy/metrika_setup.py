@@ -74,10 +74,19 @@ def counters(token):
     return api(token, '/counters')['counters']
 
 
+# Запись секретов требует админского токена: пользовательский видит только свои пути.
+def vault_token_path():
+    for name in ('~/.vault-token-admin', '~/.vault-token'):
+        p = os.path.expanduser(name)
+        if os.path.exists(p):
+            return p
+    return None
+
+
 def store_vault(token):
-    vtoken_path = os.path.expanduser('~/.vault-token')
-    if not os.path.exists(vtoken_path):
-        print('⚠ нет ~/.vault-token — пропускаю сохранение в Vault')
+    vtoken_path = vault_token_path()
+    if not vtoken_path:
+        print('⚠ нет ~/.vault-token-admin — пропускаю сохранение в Vault')
         return
     payload = json.dumps({'data': {'metrika_token': token, 'service': 'yandex-metrika',
                                    'note': 'OAuth-токен для API Метрики (metrika:read/write)'}})
@@ -93,7 +102,7 @@ def store_vault(token):
             j = json.loads(r.read().decode())
         print(f'✔ токен в Vault: {VAULT_PATH} (версия {j.get("data", {}).get("version")})')
     except urllib.error.HTTPError as e:
-        print(f'⚠ Vault ответил HTTP {e.code}: {e.read().decode()[:200]}')
+        print(f'⚠ Vault ответил HTTP {e.code} (нужен токен с правом записи): {e.read().decode()[:160]}')
 
 
 def create_counter(token):
