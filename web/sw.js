@@ -5,7 +5,7 @@
      data/index.json            — network-first, фолбэк кэш
      расписания (osu.ru/api)    — network-first, фолбэк кэш (офлайн)
    ============================================================ */
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const SHELL = `osu-shell-${VERSION}`;
 const DATA = `osu-data-${VERSION}`;
 const RUNTIME = `osu-runtime-${VERSION}`;
@@ -76,6 +76,12 @@ self.addEventListener('fetch', (event) => {
         throw e;
       }
     })());
+    return;
+  }
+
+  if (url.pathname.endsWith('/build.json')) {
+    // версия всегда проверяется по сети, без кэша
+    event.respondWith(fetch(request).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/json' } })));
     return;
   }
 

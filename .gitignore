@@ -4,3 +4,4 @@ scraper/.cache/
 recon/
 .DS_Store
 *.log
+web/build.json

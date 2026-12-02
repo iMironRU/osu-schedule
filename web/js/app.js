@@ -18,6 +18,9 @@ const KIND_LABEL = {
   exam: 'экзамен', credit: 'зачёт', other: '',
 };
 
+let BUILD = null;        // { commit, branch, date } из /build.json
+let buildChecked = null; // результат проверки обновления
+
 const state = {
   index: null,
   route: { name: 'search' },
@@ -161,6 +164,21 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   navigate(url.pathname + url.hash);
 });
+
+/* ---------------------------------------------------------------- версия сборки */
+async function loadBuild() {
+  try {
+    const r = await fetch('/build.json', { cache: 'no-store' });
+    if (r.ok) BUILD = await r.json();
+  } catch { /* без номера версии тоже работает */ }
+}
+
+function fmtBuildDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return fmtDateTime(d);
+}
 
 /* ---------------------------------------------------------------- тема */
 const THEME_PREF = 'osu.theme';   // 'system' | 'light' | 'dark'
@@ -837,15 +855,27 @@ function screenSettings() {
         </div>` : ''}
 
       <div class="section-title">Данные</div>
-      <div class="card card--pad0">
-        <div class="info-list" style="padding:4px 16px">
-          <div class="info-row">${ICON.clock}<div><small>Справочники</small>${gen ? `собраны ${esc(fmtDateTime(gen))}` : 'ещё не загружены'}</div></div>
-        </div>
-      </div>
-      <div class="chips" style="margin-top:10px">
+      <div class="chips">
         <button class="chip" id="refreshData">Обновить справочники</button>
         <button class="chip" id="clearSchedules">Очистить кэш расписаний</button>
       </div>
+
+      <div class="section-title">Версия</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          <div class="info-row">${ICON.info}<div><small>Код</small>${
+            BUILD ? `<code>${esc(BUILD.commit)}</code> · собран ${esc(fmtBuildDate(BUILD.date))}`
+                  : 'номер версии не передан сервером'}</div></div>
+          <div class="info-row">${ICON.clock}<div><small>Справочники</small>${gen ? esc(fmtDateTime(gen)) : 'ещё не загружены'}</div></div>
+        </div>
+      </div>
+      <div class="chips" style="margin-top:10px">
+        <button class="chip" id="checkBuild">Проверить обновление</button>
+      </div>
+      <div class="sub" id="buildStatus" style="margin-top:8px" ${buildChecked ? '' : 'hidden'}>${
+        buildChecked === 'new' ? 'Есть новая версия — обновите страницу'
+        : buildChecked === 'same' ? 'Установлена последняя версия'
+        : buildChecked === 'error' ? 'Не удалось проверить (нет сети)' : ''}</div>
 
       <div class="section-title">О приложении</div>
       <div class="card card--pad0">
@@ -892,6 +922,24 @@ function screenSettings() {
     localStorage.removeItem('osu.index.v1');
     toast('Обновляем справочники…');
     setTimeout(() => location.reload(), 400);
+  });
+
+  $('#checkBuild')?.addEventListener('click', async () => {
+    const btn = $('#checkBuild');
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/build.json?t=${Date.now()}`, { cache: 'no-store' });
+      const fresh = r.ok ? await r.json() : null;
+      if (!fresh || !BUILD || !fresh.commit) buildChecked = 'error';
+      else if (fresh.commit !== BUILD.commit || fresh.date !== BUILD.date) {
+        buildChecked = 'new';
+        BUILD = fresh;   // показываем, что пришло
+      } else buildChecked = 'same';
+    } catch {
+      buildChecked = 'error';
+    }
+    screenSettings();
+    if (buildChecked === 'new') toast('Есть новая версия');
   });
 
   $('#clearSchedules')?.addEventListener('click', () => {
@@ -981,6 +1029,8 @@ async function boot() {
   });
 
   view.innerHTML = `<div class="skeleton"><div class="sk"></div><div class="sk"></div><div class="sk sk--sm"></div></div>`;
+
+  await loadBuild();
 
   try {
     state.index = await getIndex();
