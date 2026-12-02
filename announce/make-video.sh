@@ -5,12 +5,13 @@
 #   ./announce/make-video.sh square                 # квадрат 1080×1080
 #   ./announce/make-video.sh square mute            # без звука → *-silent.mp4
 #   ./announce/make-video.sh portrait mute short     # 4 слайда по 3.6 с, без звука → *-silent-short.mp4
+#   ./announce/make-video.sh story                  # вертикаль 1080×1920 (Telegram, 9:16)
 #
 # Слайды: announce/slide-N.png (портрет) или announce/square-N.png.
 # Музыка: announce/music.mp3 (генерируется announce/make-music.py).
 set -euo pipefail
 
-MODE="${1:-portrait}"          # portrait | square
+MODE="${1:-portrait}"          # portrait | square | story
 SOUND="${2:-sound}"            # sound | mute
 LENGTH="${3:-long}"            # long (6 слайдов) | short (4 слайда, ~13 с)
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -19,6 +20,10 @@ if [ "$MODE" = "square" ]; then
   PREFIX="square"
   SIZE="1080:1080"
   OUT="osu-anons-1080x1080"
+elif [ "$MODE" = "story" ]; then
+  PREFIX="story"
+  SIZE="1080:1920"
+  OUT="osu-anons-1080x1920"
 else
   PREFIX="slide"
   SIZE="1080:1350"

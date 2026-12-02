@@ -210,6 +210,48 @@
   .sq .footer .url small { font-size: 22px; }
   .sq .footer .next { font-size: 24px; }
 
+  /* ---------- вертикальный вариант 1080×1920 (Telegram, 9:16) ---------- */
+  .st .slide {
+    width: 1080px; height: 1920px;
+    padding: 132px 96px 112px;
+  }
+  .st .logo-top { top: 112px; right: 96px; width: 250px; }
+  .st .kicker { font-size: 32px; }
+  .st h1 { font-size: 120px; margin-top: 40px; }
+  .st h1.small { font-size: 102px; }
+  .st .lede { font-size: 42px; margin-top: 34px; max-width: 900px; }
+  .st .chips { margin-top: 40px; gap: 16px; }
+  .st .chips { gap: 14px; }
+  .st .chips span { font-size: 28px; padding: 12px 20px; }
+  .st .mock { margin-top: 58px; padding: 40px; border-radius: 40px; }
+  .st .searchbar { font-size: 40px; padding: 26px 30px; border-radius: 24px; }
+  .st .searchbar svg { width: 40px; height: 40px; }
+  .st .sug { font-size: 38px; padding: 26px 28px; }
+  .st .sug small { font-size: 29px; }
+  .st .suggest { margin-top: 26px; gap: 8px; }
+  .st .lesson { padding: 30px 32px 30px 44px; margin-top: 22px; border-radius: 26px; }
+  .st .lesson b { font-size: 40px; }
+  .st .lesson .pill { font-size: 29px; padding: 9px 18px; }
+  .st .lesson .meta, .st .lesson .nextline { font-size: 30px; }
+  .st .kindrow { font-size: 36px; padding: 26px 26px; border-radius: 22px; }
+  .st .kindrow b { min-width: 132px; }
+  .st .kindrow em { font-size: 30px; padding: 8px 18px; }
+  .st .pillink { font-size: 34px; padding: 18px 26px; border-radius: 20px; }
+  .st .pushmock { margin-top: 54px; padding: 34px; border-radius: 32px; }
+  .st .pushmock .ic { width: 92px; height: 92px; font-size: 44px; border-radius: 24px; }
+  .st .pushmock b { font-size: 36px; }
+  .st .pushmock p { font-size: 32px; }
+  .st .hw { margin-top: 30px; padding: 30px 32px; font-size: 33px; border-radius: 26px; }
+  .st .hw b { font-size: 28px; }
+  .st .qr { margin-top: auto; padding-top: 48px; gap: 44px; }
+  .st .qr img { width: 380px; height: 380px; }
+  .st .qr .qrtext b { font-size: 44px; }
+  .st .qr .qrtext span { font-size: 31px; }
+  .st .footer { margin-top: 54px; padding-top: 0; }
+  .st .footer .url { font-size: 38px; }
+  .st .footer .url small { font-size: 30px; }
+  .st .footer .next { font-size: 32px; }
+
   .qr .qrtext span { font-size: 28px; color: var(--muted); display: block; margin-top: 12px; line-height: 1.4; }
 </style>
 </head>
@@ -230,7 +272,7 @@
     <img src="qr.png" alt="QR-код">
     <div class="qrtext">
       <b>osu.schedule.imiron.ru</b>
-      <span>наведи камеру или открой в браузере<br>листай дальше — покажу, что умеет</span>
+      <span>наведи камеру<br>или открой в&nbsp;браузере</span>
     </div>
   </div>
   <div class="footer">
@@ -381,6 +423,8 @@
   // ?short — версия для короткого ролика: счётчик «N / 6» не показываем,
   // иначе в ролике из четырёх слайдов он врёт
   if (location.search.includes('short')) document.documentElement.classList.add('short');
+  // ?story — вертикаль 1080×1920 (9:16) для Telegram и сторис
+  if (location.search.includes('story')) document.documentElement.classList.add('st');
 </script>
 </body>
 </html>
