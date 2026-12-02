@@ -3,7 +3,7 @@
    Маршруты: #/  #/g/:id  #/t/:id  #/r/:id  #/f/:id  #/b/:no
    ============================================================ */
 import { getSchedule, getIndex, clearCache } from './osu.js';
-import { buildIndex, search } from './search.js';
+import { buildIndex, search, resolveSegment, slugFor } from './search.js';
 
 const $ = (s) => document.querySelector(s);
 const view = $('#view');
@@ -29,6 +29,10 @@ const state = {
 
 /* ---------------------------------------------------------------- утилиты */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const PREFIX = { group: 'g', teacher: 't', room: 'r', faculty: 'f' };
+/** Человекочитаемая ссылка: #/g/26пи-б-рксицр, #/t/гришина-л-с, #/r/3-306 */
+const link = (kind, id) => `#/${PREFIX[kind]}/${encodeURI(slugFor(kind, id))}`;
 
 function ymd(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -95,6 +99,7 @@ const ICON = {
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8.2v.4"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>',
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2M5.6 5.6 7 7m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17m10-10 1.4-1.4"/></svg>',
+  external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M14 5h5v5"/><path d="M19 5l-7.5 7.5"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></svg>',
   calendarEmpty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 11h18M9 16h6"/></svg>',
 };
 
@@ -157,7 +162,7 @@ function screenSearch() {
             <div style="font-weight:700">${esc(pinned.name)}</div>
             <div class="sub" style="margin-top:2px">Моя группа · ${esc(pinned.course || '')}</div>
           </div>
-          <a class="btn" href="#/g/${pinned.id}" data-link>Открыть</a>
+          <a class="btn" href="${link('group', pinned.id)}" data-link>Открыть</a>
         </div>` : ''}
 
       <div class="chips" style="margin-top:4px">
@@ -248,15 +253,16 @@ function entityHeader(kind, ent) {
 
   if (kind === 'group') {
     const fac = state.index.faculties.find((f) => f.id === ent.facultId);
-    if (fac) meta.push(`<a class="chip" href="#/f/${fac.id}" data-link>${esc(fac.short || fac.name)}</a>`);
+    if (fac) meta.push(`<a class="chip" href="${link('faculty', fac.id)}" data-link>${esc(fac.short || fac.name)}</a>`);
     if (ent.course) meta.push(`<span class="chip chip--ghost">${esc(ent.course)}</span>`);
     meta.push(`<button class="chip${isPinned ? ' chip--accent' : ''}" id="pinBtn">${ICON.pin}${isPinned ? 'Моя группа' : 'Сделать моей'}</button>`);
   }
   if (kind === 'teacher') {
     const k = state.index.kafedras.find((x) => x.id === ent.kafedraId);
     const fac = state.index.faculties.find((f) => f.id === ent.facultId);
-    if (k) meta.push(`<span class="chip chip--ghost">${esc(k.title)}</span>`);
-    if (fac) meta.push(`<a class="chip" href="#/f/${fac.id}" data-link>${esc(fac.short || fac.name)}</a>`);
+    if (k) meta.push(`<a class="chip" href="${link('faculty', k.facultId)}" data-link>${esc(k.title)}</a>`);
+    if (ent.siteUrl) meta.push(`<a class="chip chip--accent" href="${esc(ent.siteUrl)}" target="_blank" rel="noopener">${ICON.external}Профиль на osu.ru</a>`);
+    if (fac) meta.push(`<a class="chip" href="${link('faculty', fac.id)}" data-link>${esc(fac.short || fac.name)}</a>`);
   }
   if (kind === 'room') {
     const b = state.index.buildings.find((x) => x.no === ent.korpus);
@@ -289,11 +295,11 @@ function segControl() {
 function lessonCard(kind, item, opts = {}) {
   const { showGroup = false, showTeacher = true, showRoom = true } = opts;
   const parts = [];
-  if (showRoom && item.room) parts.push(`<a class="link-pill link-pill--room" href="#/r/${item.room.id}" data-link>${ICON.home}${esc(item.room.name)}</a>`);
-  if (showTeacher && item.teacher) parts.push(`<a class="link-pill link-pill--teacher" href="#/t/${item.teacher.id}" data-link>${ICON.user}${esc(item.teacher.name)}</a>`);
+  if (showRoom && item.room) parts.push(`<a class="link-pill link-pill--room" href="${link('room', item.room.id)}" data-link>${ICON.home}${esc(item.room.name)}</a>`);
+  if (showTeacher && item.teacher) parts.push(`<a class="link-pill link-pill--teacher" href="${link('teacher', item.teacher.id)}" data-link>${ICON.user}${esc(item.teacher.name)}</a>`);
   if (showGroup) {
     for (const g of item.groups.slice(0, 4)) {
-      parts.push(`<a class="link-pill link-pill--group" href="#/g/${g.id}" data-link>${ICON.group}${esc(g.name)}</a>`);
+      parts.push(`<a class="link-pill link-pill--group" href="${link('group', g.id)}" data-link>${ICON.group}${esc(g.name)}</a>`);
     }
     if (item.groups.length > 4) parts.push(`<span class="link-pill">+${item.groups.length - 4}</span>`);
   }
@@ -462,8 +468,11 @@ function screenEntity(kind, id) {
     const t = idx.teachers.find((x) => x.id === String(id));
     if (!t) return notFound('Преподаватель не найден');
     const k = idx.kafedras.find((x) => x.id === t.kafedraId);
-    ent = { id: t.id, title: t.name, kafedraId: t.kafedraId, facultId: t.facultId };
-    subtitle = k?.title || '';
+    ent = {
+      id: t.id, title: t.fullName || t.name, kafedraId: t.kafedraId, facultId: t.facultId,
+      siteUrl: t.siteUrl || '', position: t.position || '',
+    };
+    subtitle = t.position || '';
   } else {
     const r = idx.rooms.find((x) => x.id === String(id));
     if (!r) return notFound('Аудитория не найдена');
@@ -576,7 +585,7 @@ function screenFaculty(id) {
 
       <div class="section-title">Группы (${groups.length})</div>
       <div class="chips">
-        ${groups.map((g) => `<a class="chip" href="#/g/${g.id}" data-link>${esc(g.name)}</a>`).join('')}
+        ${groups.map((g) => `<a class="chip" href="${link('group', g.id)}" data-link>${esc(g.name)}</a>`).join('')}
       </div>
     </section>`;
 }
@@ -605,7 +614,7 @@ function screenBuilding(no) {
       </div>
       <div class="section-title">Аудитории (${rooms.length})</div>
       <div class="chips">
-        ${rooms.map((r) => `<a class="chip" href="#/r/${r.id}" data-link>${esc(r.name)}</a>`).join('')}
+        ${rooms.map((r) => `<a class="chip" href="${link('room', r.id)}" data-link>${esc(r.name)}</a>`).join('')}
       </div>
     </section>`;
 }
@@ -638,6 +647,14 @@ function screenBuildings() {
 }
 
 /* ---------------------------------------------------------------- роутер */
+const KIND_BY_PREFIX = { g: 'group', t: 'teacher', r: 'room', f: 'faculty' };
+
+/** Подменяем адрес на человекочитаемый, не плодя записей в истории. */
+function canonicalize(kind, id) {
+  const want = `#/${PREFIX[kind]}/${encodeURI(slugFor(kind, id))}`;
+  if (location.hash !== want) history.replaceState(null, '', want);
+}
+
 async function route() {
   if (!state.index) {
     return;   // ждём загрузку индекса
@@ -647,14 +664,27 @@ async function route() {
   window.scrollTo({ top: 0 });
 
   if (!parts.length) return screenSearch();
-  const [kind, id] = parts;
-  if (kind === 'g') return screenEntity('group', id);
-  if (kind === 't') return screenEntity('teacher', id);
-  if (kind === 'r') return screenEntity('room', id);
-  if (kind === 'f') return screenFaculty(id);
-  if (kind === 'b') return screenBuilding(id);
-  if (kind === 'buildings') return screenBuildings();
-  return screenSearch();
+  const [prefix, segment] = parts;
+
+  if (prefix === 'buildings') return screenBuildings();
+  if (prefix === 'b') return screenBuilding(segment);
+
+  const kind = KIND_BY_PREFIX[prefix];
+  if (!kind) return screenSearch();
+
+  const id = resolveSegment(kind, segment);
+  if (!id) return notFound(kind === 'group' ? 'Группа не найдена'
+    : kind === 'teacher' ? 'Преподаватель не найден'
+    : kind === 'room' ? 'Аудитория не найдена' : 'Подразделение не найдено');
+
+  if (kind === 'faculty') {
+    const rendered = screenFaculty(id);
+    if (rendered !== false) canonicalize('faculty', id);
+    return rendered;
+  }
+  const rendered = screenEntity(kind, id);
+  if (rendered !== false) canonicalize(kind, id);
+  return rendered;
 }
 
 /* ---------------------------------------------------------------- запуск */

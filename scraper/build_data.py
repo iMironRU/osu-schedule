@@ -34,11 +34,14 @@ CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
 
 
 # ---------------------------------------------------------------- fetching
-def _get(url, data=None, ajax=False, tries=3):
+def _get(url, data=None, ajax=False, tries=3, koi=False):
     headers = {"User-Agent": UA, "Accept-Language": "ru"}
     if ajax:
         headers["X-Requested-With"] = "XMLHttpRequest"
-    body = urllib.parse.urlencode(data).encode() if data else None
+    if data:
+        body = urllib.parse.urlencode(data, encoding="koi8-r" if koi else "utf-8").encode()
+    else:
+        body = None
     last = None
     for attempt in range(tries):
         try:
@@ -261,6 +264,90 @@ def collect_faculty_info(faculties):
     return info
 
 
+SITE_PREP_RE = re.compile(
+    r'<a class="s" href="/doc/1041/kaf/(\d+)/prep/(\d+)">([^<]+)</a>\s*,\s*(.*?)'
+    r'<a class="s" href="/doc/635/kafedra/\d+">\s*(?:кафедры\s*)?([^<]*)</a>', re.S)
+
+
+def site_search(family):
+    """Поиск на www.osu.ru/doc/1034 (форма в KOI8-R): фамилия → страницы преподавателей."""
+    body = {"doc": "1034", "v_ps": "prepod", "family": family, "name": "", "otch": ""}
+    key = "sitesearch_" + re.sub(r"[^0-9a-zа-я]", "", family.lower())
+    return cached(key, lambda: _get(BASE + "/doc/1034", body, koi=True))
+
+
+def _norm_name(s):
+    s = s.lower().replace("ё", "е")
+    return re.sub(r"\s+", " ", re.sub(r"[^0-9a-zа-я\s-]", " ", s)).strip()
+
+
+def collect_teacher_pages(teachers, kafedras):
+    """Сопоставляет преподавателя из расписания (prep id) с его страницей на osu.ru.
+
+    Ищем по фамилии через /doc/1034, затем сверяем инициалы и кафедру.
+    """
+    kaf_title = {k["id"]: _norm_name(k["title"]) for k in kafedras}
+    by_family = {}
+    for t in teachers:
+        parts = t["name"].replace(".", "").split()
+        if len(parts) < 2:
+            continue
+        family = parts[0]
+        by_family.setdefault(family, []).append(t)
+
+    result = {}
+    for family, group in by_family.items():
+        try:
+            html = site_search(family)
+        except RuntimeError:
+            continue
+        rows = []
+        for m in SITE_PREP_RE.finditer(html):
+            full = _text_of(m.group(3))
+            rows.append({
+                "kafSite": m.group(1),
+                "siteId": m.group(2),
+                "full": full,
+                "position": _text_of(m.group(4)).strip(" ,"),
+                "kafedra": _text_of(m.group(5)).strip(),
+                "url": f"{BASE}/doc/1041/kaf/{m.group(1)}/prep/{m.group(2)}",
+            })
+        if not rows:
+            continue
+        fam_norm = _norm_name(family)
+        for t in group:
+            initials = [p[0] for p in t["name"].replace(".", "").split()[1:3]]
+            best, best_score = None, -1
+            for r in rows:
+                rf = r["full"].split()
+                if not rf or _norm_name(rf[0]) != fam_norm:
+                    continue
+                score = 0
+                want_init = [x.lower() for x in initials]
+                have_init = [p[0].lower() for p in rf[1:3]]
+                if want_init and have_init[:len(want_init)] == want_init:
+                    score += 3
+                elif want_init and want_init[0] == (have_init[0] if have_init else ""):
+                    score += 1
+                else:
+                    continue
+                kt = kaf_title.get(t["kafedraId"], "")
+                if kt and _norm_name(r["kafedra"]) and _norm_name(r["kafedra"]) in kt:
+                    score += 2
+                elif kt and r["kafedra"] and _norm_name(kt).split()[-1] in _norm_name(r["kafedra"]):
+                    score += 1
+                if score > best_score:
+                    best, best_score = r, score
+            # берём только уверенные совпадения (инициалы + желательно кафедра)
+            if best and best_score >= 3:
+                result[t["id"]] = {
+                    "url": best["url"],
+                    "fullName": best["full"],
+                    "position": best["position"],
+                }
+    return result
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="web/data")
@@ -290,6 +377,16 @@ def main():
     print("→ контакты деканатов", flush=True)
     faculty_info = collect_faculty_info(faculties)
     print(f"  {len(faculty_info)} заполнено", flush=True)
+
+    print("→ страницы преподавателей на osu.ru", flush=True)
+    teacher_pages = collect_teacher_pages(teachers, kafedras)
+    for t in teachers:
+        page = teacher_pages.get(t["id"])
+        if page:
+            t["siteUrl"] = page["url"]
+            t["fullName"] = page["fullName"]
+            t["position"] = page["position"]
+    print(f"  {len(teacher_pages)} из {len(teachers)} сопоставлено", flush=True)
 
     data = {
         "generated": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
