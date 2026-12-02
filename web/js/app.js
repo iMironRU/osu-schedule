@@ -19,6 +19,7 @@ const KIND_LABEL = {
 };
 
 let BUILD = null;        // { commit, branch, date } из /build.json
+let mirSvg = '';         // кэш инлайн-знака «Сделано в России»
 let buildChecked = null; // результат проверки обновления
 
 const state = {
@@ -885,11 +886,9 @@ function screenSettings() {
           <div class="info-row">${ICON.user}<div><small>О проекте</small>неофициальное приложение, данные не изменяются</div></div>
         </div>
       </div>
-      <a class="brand-plate" href="https://imiron.ru" target="_blank" rel="noopener">
-        <img class="brand-plate__mark brand-plate__mark--dark" src="/img/made-in-russia-white.png"
-             alt="Сделано в России" title="Знак «Сделано в России» — студия Артемия Лебедева">
-        <img class="brand-plate__mark brand-plate__mark--light" src="/img/made-in-russia.png"
-             alt="Сделано в России" aria-hidden="true">
+      <a class="brand-plate" href="https://imiron.ru" target="_blank" rel="noopener"
+         title="Знак «Сделано в России» — студия Артемия Лебедева">
+        <span class="brand-plate__mark" id="mirMark" role="img" aria-label="Сделано в России"></span>
         <span class="brand-plate__text">Сделано imiron.ru</span>
       </a>
     </section>`;
@@ -914,6 +913,16 @@ function screenSettings() {
     favSave(list);
     screenSettings();
   }));
+
+  // знак «Сделано в России» — вектор инлайном, чтобы наследовать цвет темы
+  const mark = $('#mirMark');
+  if (mark) {
+    if (mirSvg) mark.innerHTML = mirSvg;
+    else fetch('/img/made-in-russia.svg').then((r) => r.text()).then((t) => {
+      mirSvg = t;
+      mark.innerHTML = t;
+    }).catch(() => { mark.textContent = 'Сделано в России'; });
+  }
 
   $('#installBtn')?.addEventListener('click', async () => {
     if (!installPrompt) return;
