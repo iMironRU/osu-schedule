@@ -134,7 +134,11 @@ export function createPush({ stateDir, port, log = console.log }) {
     for (const sub of subs) {
       const today = isoInTz(now, sub.tz);
       if (sub.lastSent === today) continue;
-      if (hhmmInTz(now, sub.tz) !== sub.time) continue;
+      // окно в 2 часа: если сервер перезапускался или тик проспал минуту — всё равно отправим
+      const [th, tm] = sub.time.split(':').map(Number);
+      const [nh, nm] = hhmmInTz(now, sub.tz).split(':').map(Number);
+      const lag = (nh * 60 + nm) - (th * 60 + tm);
+      if (lag < 0 || lag > 120) continue;
       if (!sub.groups.length) continue;
 
       const tomorrow = addDaysIso(today, 1);
