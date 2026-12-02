@@ -81,6 +81,7 @@ async function enablePush(time) {
       time,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Yekaterinburg',
       notifyEmpty: false,
+      homework: hwList(),
     }),
   });
   const j = await r.json();
@@ -1335,6 +1336,23 @@ function screenSettings() {
         </div>
         <div class="sub" id="pushMsg" style="margin-top:8px" hidden></div>` : ''}
 
+      <div class="section-title">Домашка</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          <div class="info-row">${ICON.book}<div><small>Записей</small>${hwList().length
+            ? `${hwList().length} <span class="sub">(не закрыто: ${hwPending()})</span>`
+            : 'пока нет'}</div></div>
+          <div class="info-row">${ICON.info}<div><small>Где хранится</small>в этом браузере — без сервера и без входа${
+            pushInfo.sub ? ', а при включённых уведомлениях копия уходит на сервер приложения для напоминаний' : ''}</div></div>
+        </div>
+      </div>
+      <div class="chips" style="margin-top:10px">
+        <button class="chip" id="hwExport"${hwList().length ? '' : ' disabled'}>Скачать файл</button>
+        <button class="chip" id="hwImport">Загрузить файл</button>
+        <input type="file" id="hwImportInput" accept="application/json,.json" hidden>
+      </div>
+      <div class="sub" id="hwMsg" style="margin-top:8px" hidden></div>
+
       <div class="section-title">Данные</div>
       <div class="chips">
         <button class="chip" id="refreshData">Обновить справочники</button>
@@ -1495,6 +1513,40 @@ function screenSettings() {
     if (buildChecked === 'new') toast('Есть новая версия');
   });
 
+  const hwMsg = (text, isError = false) => {
+    const el = $('#hwMsg');
+    if (!el) return;
+    el.hidden = false;
+    el.textContent = text;
+    el.style.color = isError ? '#ef4444' : '';
+  };
+
+  $('#hwExport')?.addEventListener('click', () => {
+    if (!hwList().length) return;
+    hwExportFile();
+    hwMsg(`Скачано ${hwList().length} ${plural(hwList().length, 'запись', 'записи', 'записей')}`);
+  });
+
+  $('#hwImport')?.addEventListener('click', () => $('#hwImportInput')?.click());
+  $('#hwImportInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { added, updated, total } = await hwImportFile(file);
+      screenSettings();
+      const el = $('#hwMsg');
+      if (el) {
+        el.hidden = false;
+        el.textContent = `Импорт: добавлено ${added}, обновлено ${updated}, всего ${total}`;
+      }
+      toast('Домашка загружена');
+    } catch (err) {
+      hwMsg(`Не получилось: ${String(err.message || err)}`, true);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
   $('#clearSchedules')?.addEventListener('click', () => {
     clearCache();
     toast('Кэш расписаний очищен');
@@ -1516,9 +1568,53 @@ function hwList() {
   } catch { return []; }
 }
 
+/** Копия заданий на сервер — только пока включены уведомления (иначе рассылку не собрать). */
+let hwPushTimer = null;
+
+/** Подписка нужна и без захода в настройки: спрашиваем её у service worker при первой надобности. */
+async function pushEndpoint() {
+  if (pushInfo.sub?.endpoint) return pushInfo.sub.endpoint;
+  if (!pushInfo.supported) return null;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    const sub = reg ? await reg.pushManager.getSubscription() : null;
+    if (!sub) return null;
+    pushInfo.sub = sub;
+    return sub.endpoint;
+  } catch { return null; }
+}
+
+function syncHomeworkToPush() {
+  clearTimeout(hwPushTimer);
+  hwPushTimer = setTimeout(async () => {
+    const endpoint = await pushEndpoint();
+    if (!endpoint) return;      // уведомления выключены — на сервер ничего не уходит
+    try {
+      let r = await fetch('/api/push/homework', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint, homework: hwList() }),
+      });
+      let j = await r.json().catch(() => ({}));
+      // сервер не знает такую подписку (переезд без тома state, чистка подписок) —
+      // восстанавливаем её сами, а не молчим
+      if (!j.ok) {
+        await enablePush(pushInfo.time || '19:00');
+        r = await fetch('/api/push/homework', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint, homework: hwList() }),
+        });
+        j = await r.json().catch(() => ({}));
+      }
+    } catch { /* нет сети — отправим при следующем изменении */ }
+  }, 1200);
+}
+
 function hwWrite(list) {
   try { localStorage.setItem(HW_KEY, JSON.stringify(list)); } catch { toast('Не удалось сохранить'); }
   updateHwBadge();
+  syncHomeworkToPush();
 }
 
 function hwFind(date, n, name) {
@@ -1560,6 +1656,64 @@ function hwToggle(id) {
   e.done = !e.done;
   e.updated = Date.now();
   hwWrite(list);
+}
+
+const HW_EXPORT = { app: 'osu-schedule', version: 1 };
+
+function hwExportFile() {
+  const payload = { ...HW_EXPORT, exportedAt: new Date().toISOString(), items: hwList() };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `osu-homework-${ymd(today())}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Слияние по ключу дата|пара|дисциплина: побеждает запись с более свежим updated. */
+async function hwImportFile(file) {
+  const raw = await file.text();
+  let data;
+  try { data = JSON.parse(raw); } catch { throw new Error('это не JSON'); }
+  const items = Array.isArray(data) ? data : data?.items;
+  if (!Array.isArray(items)) throw new Error('в файле нет списка заданий');
+  const valid = items.filter((x) => x && x.date && x.name && x.text);
+  if (!valid.length) throw new Error('в файле нет ни одного задания');
+
+  const list = hwList();
+  const byKey = new Map(list.map((x) => [`${x.date}|${x.n}|${hwNorm(x.name)}`, x]));
+  let added = 0;
+  let updated = 0;
+  for (const item of valid) {
+    const key = `${item.date}|${item.n}|${hwNorm(item.name)}`;
+    const cur = byKey.get(key);
+    if (!cur) {
+      const entry = {
+        id: `hw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        date: String(item.date),
+        n: Number(item.n) || 1,
+        name: String(item.name).slice(0, 120),
+        group: String(item.group || ''),
+        text: String(item.text).slice(0, 1000),
+        done: Boolean(item.done),
+        created: Number(item.created) || Date.now(),
+        updated: Number(item.updated) || Date.now(),
+      };
+      list.push(entry);
+      byKey.set(key, entry);
+      added++;
+    } else if ((Number(item.updated) || 0) > (Number(cur.updated) || 0)) {
+      cur.text = String(item.text).slice(0, 1000);
+      cur.done = Boolean(item.done);
+      cur.updated = Number(item.updated) || Date.now();
+      updated++;
+    }
+  }
+  hwWrite(list);
+  return { added, updated, total: list.length };
 }
 
 function hwPending() {

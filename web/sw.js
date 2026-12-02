@@ -5,7 +5,7 @@
      data/index.json            — network-first, фолбэк кэш
      расписания (osu.ru/api)    — network-first, фолбэк кэш (офлайн)
    ============================================================ */
-const VERSION = 'v1.5.0';
+const VERSION = 'v1.6.0';
 const SHELL = `osu-shell-${VERSION}`;
 const DATA = `osu-data-${VERSION}`;
 const RUNTIME = `osu-runtime-${VERSION}`;

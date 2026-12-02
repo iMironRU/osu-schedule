@@ -39,6 +39,37 @@ export function createPush({ stateDir, port, log = console.log }) {
 
   const publicKey = () => keys.publicKey;
 
+  // копия домашних заданий с клиента: нужна только для текста рассылки,
+  // приходит лишь при включённых уведомлениях и живёт в записи подписки
+  const HW_MAX = 300;
+  const HW_TEXT = 300;
+
+  function normHomework(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    for (const it of list.slice(0, HW_MAX)) {
+      if (!it || typeof it !== 'object') continue;
+      const date = String(it.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const n = Number(it.n);
+      if (!Number.isFinite(n)) continue;
+      const name = String(it.name || '').trim().slice(0, 120);
+      const text = String(it.text || '').trim().slice(0, HW_TEXT);
+      if (!name || !text) continue;
+      out.push({ date, n, name, text, done: Boolean(it.done) });
+    }
+    return out;
+  }
+
+  function setHomework(endpoint, list) {
+    const sub = subs.find((x) => x.endpoint === endpoint);
+    if (!sub) return { ok: false, error: 'нет такой подписки' };
+    sub.homework = normHomework(list);
+    save();
+    log(`push: задания для ${endpoint.slice(-12)} — ${sub.homework.length}`);
+    return { ok: true, count: sub.homework.length };
+  }
+
   function subscribe(body) {
     if (!body || !body.subscription?.endpoint) throw new Error('нет subscription.endpoint');
     const sub = body.subscription;
@@ -52,6 +83,7 @@ export function createPush({ stateDir, port, log = console.log }) {
       time,
       tz,
       notifyEmpty: Boolean(body.notifyEmpty),
+      homework: normHomework(body.homework),
       created: new Date().toISOString(),
       lastSent: '',
     };
@@ -129,6 +161,35 @@ export function createPush({ stateDir, port, log = console.log }) {
     return { ...msg, groupId: sub.groups[0] };
   }
 
+  /** Дописывает к сводке незакрытые задания на этот день (не более 5 строк). */
+  function withHomework(digest, sub, iso) {
+    const items = (sub.homework || []).filter((h) => h.date === iso && !h.done).slice(0, 5);
+    if (!items.length) return digest;
+    const lines = items.map((h) => {
+      const text = h.text.length > 60 ? `${h.text.slice(0, 58)}…` : h.text;
+      return `• ${h.name}: ${text}`;
+    });
+    const more = (sub.homework || []).filter((h) => h.date === iso && !h.done).length - items.length;
+    if (more > 0) lines.push(`и ещё ${more}…`);
+    return {
+      ...digest,
+      body: `${digest.body}\n\nДомашка:${'\n'}${lines.join('\n')}`,
+    };
+  }
+
+  /** Текст рассылки без отправки — чтобы проверять сборку сообщения, не гоняя реальные push. */
+  async function preview(body = {}) {
+    const groups = (body.groups || []).map(String).filter((g) => /^\d+$/.test(g)).slice(0, 10);
+    const tz = body.tz || 'Asia/Yekaterinburg';
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '')
+      ? body.date
+      : addDaysIso(isoInTz(new Date(), tz), 1);
+    if (!groups.length) return { title: 'нет групп', body: '', empty: true, date };
+    const fake = { groups, tz, homework: normHomework(body.homework) };
+    const digest = withHomework(await digestFor(fake, date), fake, date);
+    return { title: digest.title, body: digest.body, empty: digest.empty, date };
+  }
+
   async function tick() {
     const now = new Date();
     for (const sub of subs) {
@@ -142,7 +203,7 @@ export function createPush({ stateDir, port, log = console.log }) {
       if (!sub.groups.length) continue;
 
       const tomorrow = addDaysIso(today, 1);
-      const digest = await digestFor(sub, tomorrow);
+      const digest = withHomework(await digestFor(sub, tomorrow), sub, tomorrow);
       if (digest.empty && !sub.notifyEmpty) {
         sub.lastSent = today;
         save();
@@ -184,6 +245,7 @@ export function createPush({ stateDir, port, log = console.log }) {
 
   return {
     publicKey, subscribe, unsubscribe, status, start, tick, sendTest,
+    setHomework, preview,
     stats: () => ({ subs: subs.length }),
   };
 }

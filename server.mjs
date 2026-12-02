@@ -119,6 +119,14 @@ const server = http.createServer(async (req, res) => {
         const body = await readJson();
         return json(res, await push.sendTest(body.endpoint));
       }
+      if (url.pathname === '/api/push/homework' && req.method === 'POST') {
+        const body = await readJson();
+        return json(res, push.setHomework(body.endpoint, body.homework));
+      }
+      if (url.pathname === '/api/push/preview' && req.method === 'POST') {
+        const body = await readJson();
+        return json(res, await push.preview(body));
+      }
       return json(res, { error: 'not_found' }, 404);
     } catch (e) {
       return json(res, { error: String(e.message || e) }, 400);
