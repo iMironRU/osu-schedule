@@ -1,0 +1,28 @@
+[Unit]
+Description=Расписание ОГУ (PWA + прокси к osu.ru)
+Documentation=https://github.com/iMironRU/osu-schedule
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=osuapp
+Group=osuapp
+WorkingDirectory=/opt/osu-schedule
+Environment=NODE_ENV=production
+Environment=PORT=5180
+ExecStart=/opt/node/bin/node /opt/osu-schedule/server.mjs
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+# безопасность: приложению нужно только читать свой каталог и слушать localhost
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/osu-schedule/.cache
+
+[Install]
+WantedBy=multi-user.target

@@ -131,3 +131,29 @@ window.OSU_CONFIG = { proxy: 'https://osu-proxy.<твой>.workers.dev' };
 - Данные берутся с osu.ru как есть; при изменениях вёрстки сайта парсер
   (в `js/osu.js` и `scraper/build_data.py`) может потребовать правки.
 - Приложение неофициальное и не связано с ОГУ.
+
+## Живое развёртывание (02.12.2026)
+
+| Что | Где |
+|---|---|
+| Приложение | https://osu.schedule.imiron.ru |
+| Хаб-каталог вузов (в разработке) | https://schedule.imiron.ru |
+| Сервер | 82.148.245.97 (`cp.aplicon.ru`, Ubuntu 26.04, HestiaCP, 1 ядро / 2 ГБ) |
+| Код на сервере | `/opt/osu-schedule` (пользователь `osuapp`) |
+| Node | `/opt/node` (v22 LTS, официальный tarball) |
+| Приложение | systemd `osu-schedule.service` → `127.0.0.1:5180` |
+| Веб-фронт | HestiaCP, домен `osu.schedule.imiron.ru`, шаблон nginx `osu-node` (proxy → 5180), Let's Encrypt, форс HTTPS |
+| Справочники | systemd `osu-schedule-data.timer` — ежедневно ~05:10 UTC (атомарная подмена `web/data/index.json`) |
+| Прокси-кэш ответов osu.ru | `/opt/osu-schedule/.cache` |
+| NetBox | устройство 78 «VPS Hub-Hestia (cp.aplicon.ru)», сервис `osu-schedule` tcp/5180, записи `osu.schedule` и `schedule` в зоне `imiron.ru` |
+
+Обновление кода:
+
+```bash
+rsync -az --exclude '.cache' --exclude 'recon' --exclude '.git' \
+  server.mjs package.json web scraper hub:/opt/osu-schedule/
+ssh hub 'chown -R osuapp:osuapp /opt/osu-schedule && systemctl restart osu-schedule'
+```
+
+Файлы для этого лежат в `deploy/`: юнит и таймер, шаблоны nginx для Hestia,
+скрипт создания DNS-записей Selectel, синхронизация с NetBox.
