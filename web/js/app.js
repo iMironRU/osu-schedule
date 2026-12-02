@@ -889,7 +889,7 @@ function screenSettings() {
       <a class="brand-plate" href="https://imiron.ru" target="_blank" rel="noopener"
          title="Знак «Сделано в России» — студия Артемия Лебедева">
         <span class="brand-plate__mark" id="mirMark" role="img" aria-label="Сделано в России"></span>
-        <span class="brand-plate__text">Сделано imiron.ru</span>
+        <span class="brand-plate__text">Сделал imiron.ru</span>
       </a>
     </section>`;
 
