@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+/**
+ * Мини-сервер: статика из web/ + прокси к расписанию osu.ru.
+ *
+ * Зачем прокси: osu.ru отдаёт страницы только по http, а PWA на https
+ * (или на localhost) не может тянуть http-ресурсы напрямую. Прокси
+ * прокидывает байты как есть (KOI8-R) и кэширует ответы на диск.
+ *
+ * Запуск:  node server.mjs [--port 5173]
+ */
+import http from 'node:http';
+import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { extname, join, normalize, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const WEB = join(ROOT, 'web');
+const CACHE_DIR = join(ROOT, '.cache');
+const OSU = 'http://www.osu.ru/pages/schedule/';
+const TTL_MS = 10 * 60 * 1000;
+
+const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '').split('=')[1])
+  || Number(process.argv[process.argv.indexOf('--port') + 1])
+  || 5173;
+
+mkdirSync(CACHE_DIR, { recursive: true });
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function cacheFile(url) {
+  return join(CACHE_DIR, createHash('sha1').update(url).digest('hex') + '.html');
+}
+
+/** Проксирование страницы расписания с дисковым кэшем. */
+async function proxySchedule(qs, res) {
+  const target = OSU + '?' + qs;
+  const file = cacheFile(target);
+  if (existsSync(file)) {
+    const age = Date.now() - statSync(file).mtimeMs;
+    if (age < TTL_MS) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=koi8-r', 'X-Cache': 'HIT' });
+      return res.end(readFileSync(file));
+    }
+  }
+  try {
+    const upstream = await fetch(target, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (osu-schedule-pwa)', 'Accept-Language': 'ru' },
+    });
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (upstream.ok) writeFileSync(file, buf);
+    res.writeHead(upstream.status, {
+      'Content-Type': upstream.headers.get('content-type') || 'text/html; charset=koi8-r',
+      'X-Cache': 'MISS',
+    });
+    res.end(buf);
+  } catch (e) {
+    if (existsSync(file)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=koi8-r', 'X-Cache': 'STALE' });
+      return res.end(readFileSync(file));
+    }
+    res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('osu.ru недоступен: ' + e.message);
+  }
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+
+  if (url.pathname === '/api/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end('{"ok":true}');
+  }
+
+  if (url.pathname === '/api/schedule') {
+    const qs = url.searchParams.toString();
+    if (!qs.includes('who=')) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end('{"error":"нет параметра who"}');
+    }
+    return proxySchedule(qs, res);
+  }
+
+  let rel = decodeURIComponent(url.pathname);
+  if (rel.endsWith('/')) rel += 'index.html';
+  const file = normalize(join(WEB, rel));
+  if (!file.startsWith(WEB) || !existsSync(file) || statSync(file).isDirectory()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('404');
+  }
+  const ext = extname(file);
+  const noCache = ['.html', '.js', '.css', '.json', '.webmanifest'].includes(ext);
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': noCache ? 'no-cache' : 'public, max-age=86400',
+  });
+  createReadStream(file).pipe(res);
+});
+
+server.listen(PORT, () => {
+  console.log(`▸ Расписание ОГУ: http://localhost:${PORT}`);
+});

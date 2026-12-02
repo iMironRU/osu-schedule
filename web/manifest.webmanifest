@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "Расписание ОГУ",
+  "short_name": "Расписание",
+  "description": "Расписание занятий ОГУ: группы, преподаватели, аудитории. Быстрый поиск и офлайн-режим.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f6fa",
+  "theme_color": "#0f172a",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Моя группа", "short_name": "Моя группа", "url": "./#/" },
+    { "name": "Сегодня", "short_name": "Сегодня", "url": "./#/" }
+  ]
+}

@@ -1,0 +1,96 @@
+/* ============================================================
+   service worker: оболочка + данные + расписания
+   Стратегии:
+     оболочка (html/css/js/icons) — precache, stale-while-revalidate
+     data/index.json            — network-first, фолбэк кэш
+     расписания (osu.ru/api)    — network-first, фолбэк кэш (офлайн)
+   ============================================================ */
+const VERSION = 'v1.0.0';
+const SHELL = `osu-shell-${VERSION}`;
+const DATA = `osu-data-${VERSION}`;
+const RUNTIME = `osu-runtime-${VERSION}`;
+
+const SHELL_FILES = [
+  './',
+  'index.html',
+  'css/app.css',
+  'js/app.js',
+  'js/osu.js',
+  'js/search.js',
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL);
+    await Promise.allSettled(SHELL_FILES.map((f) => cache.add(f)));
+    self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keep = [SHELL, DATA, RUNTIME];
+    const names = await caches.keys();
+    await Promise.all(names.filter((n) => !keep.includes(n)).map((n) => caches.delete(n)));
+    await self.clients.claim();
+  })());
+});
+
+const isSchedule = (url) =>
+  url.pathname.includes('/api/schedule') || url.hostname === 'www.osu.ru';
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+
+  // расписания и справочник — сеть, при неудаче кэш
+  if (isSchedule(url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(RUNTIME);
+      try {
+        const res = await fetch(request);
+        if (res.ok) cache.put(request, res.clone());
+        return res;
+      } catch (e) {
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        throw e;
+      }
+    })());
+    return;
+  }
+
+  if (url.pathname.endsWith('/data/index.json')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(DATA);
+      try {
+        const res = await fetch(request);
+        if (res.ok) cache.put(request, res.clone());
+        return res;
+      } catch (e) {
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        throw e;
+      }
+    })());
+    return;
+  }
+
+  // оболочка
+  if (url.origin === location.origin) {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL);
+      const hit = await cache.match(request, { ignoreSearch: true });
+      const network = fetch(request).then((res) => {
+        if (res.ok) cache.put(request, res.clone());
+        return res;
+      }).catch(() => hit);
+      return hit || network;
+    })());
+  }
+});

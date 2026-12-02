@@ -1,0 +1,716 @@
+/* ============================================================
+   app.js — маршрутизация и экраны
+   Маршруты: #/  #/g/:id  #/t/:id  #/r/:id  #/f/:id  #/b/:no
+   ============================================================ */
+import { getSchedule, getIndex, clearCache } from './osu.js';
+import { buildIndex, search } from './search.js';
+
+const $ = (s) => document.querySelector(s);
+const view = $('#view');
+const tabbar = $('#tabbar');
+const toastEl = $('#toast');
+
+const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+const KIND_LABEL = {
+  l: 'лекция', pr: 'практика', lb: 'лабораторная',
+  exam: 'экзамен', credit: 'зачёт', other: '',
+};
+
+const state = {
+  index: null,
+  route: { name: 'search' },
+  tab: 'today',
+  weekOffset: 0,
+  data: null,          // расписание текущей сущности
+  loading: false,
+};
+
+/* ---------------------------------------------------------------- утилиты */
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function parseYmd(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function today() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+function addDays(d, n) {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+function fmtDay(dateStr, { withWeekday = true } = {}) {
+  const d = parseYmd(dateStr);
+  const base = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return withWeekday ? `${WEEKDAYS[d.getDay()]}, ${base}` : base;
+}
+function relLabel(dateStr) {
+  const t = ymd(today());
+  if (dateStr === t) return 'сегодня';
+  if (dateStr === ymd(addDays(today(), 1))) return 'завтра';
+  if (dateStr === ymd(addDays(today(), -1))) return 'вчера';
+  return '';
+}
+function mondayOf(d) {
+  const x = new Date(d);
+  const wd = (x.getDay() + 6) % 7;          // пн=0
+  x.setDate(x.getDate() - wd);
+  return x;
+}
+
+let toastTimer;
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
+}
+
+const ICON = {
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  group: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 15.2c2.8.3 4.8 2.2 4.8 4.8"/></svg>',
+  teacher: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5h16"/><rect x="5" y="5" width="14" height="11" rx="2"/><path d="M9 20h6m-3-4v4"/></svg>',
+  room: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v14"/><path d="M16 10h3a1 1 0 0 1 1 1v9"/><path d="M3 20h18"/><circle cx="12.5" cy="12" r=".9" fill="currentColor"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4h3l2 5-2.5 1.5a12 12 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3 6.2 2 2 0 0 1 5 4Z"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 11 12 4l8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19v-8Z"/><path d="M9.5 20v-6h5v6"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>',
+  bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="16" height="13" rx="3"/><path d="M4 11h16M8 17v2m8-2v2"/><circle cx="8.5" cy="14" r=".8" fill="currentColor"/><circle cx="15.5" cy="14" r=".8" fill="currentColor"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8.2v.4"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2M5.6 5.6 7 7m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17m10-10 1.4-1.4"/></svg>',
+  calendarEmpty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 11h18M9 16h6"/></svg>',
+};
+
+/* ---------------------------------------------------------------- тема */
+function initTheme() {
+  const saved = localStorage.getItem('osu.theme');
+  const sys = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const theme = saved || sys;
+  document.documentElement.dataset.theme = theme;
+  $('#themeBtn').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('osu.theme', next);
+  });
+}
+
+/* ---------------------------------------------------------------- шапка/навигация */
+function setTabbarVisible(visible) { tabbar.hidden = !visible; }
+
+function markTab() {
+  const r = state.route;
+  const active = r.name === 'search' ? 'search'
+    : r.name === 'buildings' ? 'buildings'
+    : r.name === 'entity' && r.kind === 'group' ? 'my' : '';
+  for (const a of tabbar.querySelectorAll('[data-tab]')) {
+    if (a.dataset.tab === active) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
+/* ---------------------------------------------------------------- экран поиска */
+function screenSearch() {
+  setTabbarVisible(true);
+  state.route = { name: 'search' };
+  markTab();
+  $('#refreshBtn').hidden = true;
+  state.data = null;
+
+  const pinnedId = localStorage.getItem('osu.pinnedGroup');
+  const pinned = pinnedId && state.index ? state.index.groups.find((g) => g.id === pinnedId) : null;
+
+  view.innerHTML = `
+    <section>
+      <h1 class="h1">Расписание ОГУ</h1>
+      <p class="sub">Группа, преподаватель или аудитория — с подсказками. Работает офлайн.</p>
+
+      <div class="search" id="searchBox">
+        <div class="search__field">
+          ${ICON.search}
+          <input id="q" type="search" inputmode="search" autocomplete="off" spellcheck="false"
+                 placeholder="26ПИ, Гришина, 3-306…" aria-label="Поиск">
+          <button class="search__clear" id="qClear" hidden aria-label="Очистить">✕</button>
+        </div>
+      </div>
+
+      ${pinned ? `
+        <div class="card" style="display:flex;align-items:center;gap:12px">
+          <div class="entity-head__badge">${ICON.group}</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:700">${esc(pinned.name)}</div>
+            <div class="sub" style="margin-top:2px">Моя группа · ${esc(pinned.course || '')}</div>
+          </div>
+          <a class="btn" href="#/g/${pinned.id}" data-link>Открыть</a>
+        </div>` : ''}
+
+      <div class="chips" style="margin-top:4px">
+        ${state.index ? state.index.faculties.slice(0, 6).map((f) =>
+          `<button class="chip" data-fac="${f.id}">${esc(f.short)}</button>`).join('') : ''}
+      </div>
+
+      <div class="hint" style="margin-top:16px">
+        ${ICON.info}
+        <div>Тапните по аудитории в расписании — увидите корпус и адрес. Тапните по преподавателю — откроется его расписание.</div>
+      </div>
+    </section>`;
+
+  const input = $('#q');
+  const clearBtn = $('#qClear');
+  let active = -1;
+
+  const closeSuggest = () => {
+    document.querySelector('.suggest')?.remove();
+    active = -1;
+  };
+
+  const renderSuggest = () => {
+    const q = input.value.trim();
+    clearBtn.hidden = !q;
+    closeSuggest();
+    if (q.length < 2) return;
+    const results = search(q, { limit: 12 });
+    const box = document.createElement('div');
+    box.className = 'suggest';
+    if (!results.length) {
+      box.innerHTML = `<div class="suggest__empty">Ничего не нашлось. Попробуйте «26ПИ», «Гришина» или «3-306».</div>`;
+    } else {
+      let lastType = null;
+      const names = { group: 'Группы', teacher: 'Преподаватели', room: 'Аудитории' };
+      for (const r of results) {
+        if (r.type !== lastType) {
+          box.insertAdjacentHTML('beforeend', `<div class="suggest__group">${names[r.type]}</div>`);
+          lastType = r.type;
+        }
+        box.insertAdjacentHTML('beforeend', `
+          <div class="suggest__item" data-href="${r.href}" role="option">
+            <span class="type-dot type-dot--${r.type}"></span>
+            <b>${esc(r.title)}</b>
+            <small>${esc(r.sub || '')}</small>
+          </div>`);
+      }
+    }
+    input.closest('.search').appendChild(box);
+    box.addEventListener('click', (e) => {
+      const item = e.target.closest('.suggest__item');
+      if (item) location.hash = item.dataset.href.slice(1);
+    });
+  };
+
+  input.addEventListener('input', renderSuggest);
+  input.addEventListener('focus', renderSuggest);
+  clearBtn.addEventListener('click', () => { input.value = ''; renderSuggest(); input.focus(); });
+  input.addEventListener('keydown', (e) => {
+    const items = [...document.querySelectorAll('.suggest__item')];
+    if (!items.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach((el, i) => el.setAttribute('aria-selected', String(i === active)));
+      items[active].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && active >= 0) {
+      location.hash = items[active].dataset.href.slice(1);
+    } else if (e.key === 'Escape') closeSuggest();
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#searchBox')) closeSuggest();
+  }, { once: true });
+
+  view.querySelectorAll('[data-fac]').forEach((b) => b.addEventListener('click', () => {
+    location.hash = `#/f/${b.dataset.fac}`;
+  }));
+
+  // автоподсказка при открытии, если пришли с «/» после ввода
+  setTimeout(() => input.focus({ preventScroll: true }), 60);
+}
+
+/* ---------------------------------------------------------------- экран сущности */
+function entityHeader(kind, ent) {
+  const badge = kind === 'group' ? ICON.group : kind === 'teacher' ? ICON.teacher : ICON.room;
+  const isPinned = kind === 'group' && localStorage.getItem('osu.pinnedGroup') === ent.id;
+  const meta = [];
+
+  if (kind === 'group') {
+    const fac = state.index.faculties.find((f) => f.id === ent.facultId);
+    if (fac) meta.push(`<a class="chip" href="#/f/${fac.id}" data-link>${esc(fac.short || fac.name)}</a>`);
+    if (ent.course) meta.push(`<span class="chip chip--ghost">${esc(ent.course)}</span>`);
+    meta.push(`<button class="chip${isPinned ? ' chip--accent' : ''}" id="pinBtn">${ICON.pin}${isPinned ? 'Моя группа' : 'Сделать моей'}</button>`);
+  }
+  if (kind === 'teacher') {
+    const k = state.index.kafedras.find((x) => x.id === ent.kafedraId);
+    const fac = state.index.faculties.find((f) => f.id === ent.facultId);
+    if (k) meta.push(`<span class="chip chip--ghost">${esc(k.title)}</span>`);
+    if (fac) meta.push(`<a class="chip" href="#/f/${fac.id}" data-link>${esc(fac.short || fac.name)}</a>`);
+  }
+  if (kind === 'room') {
+    const b = state.index.buildings.find((x) => x.no === ent.korpus);
+    meta.push(`<a class="chip" href="#/b/${ent.korpus}" data-link>${ICON.home}Корпус ${ent.korpus}</a>`);
+    meta.push(`<span class="chip chip--ghost">${ent.storey} этаж</span>`);
+    if (b) meta.push(`<span class="chip chip--ghost">${esc(b.address)}</span>`);
+  }
+
+  return `
+    <div class="entity-head">
+      <div class="entity-head__badge">${badge}</div>
+      <div style="flex:1;min-width:0">
+        <h1>${esc(ent.title)}</h1>
+        <p class="sub">${esc(ent.subtitle || '')}</p>
+        <div class="meta-row">${meta.join('')}</div>
+      </div>
+      <button class="icon-btn" id="shareBtn" title="Поделиться">${ICON.share}</button>
+    </div>`;
+}
+
+function segControl() {
+  return `
+    <div class="segmented" role="tablist">
+      <button role="tab" data-t="today" aria-selected="${state.tab === 'today'}">Сегодня</button>
+      <button role="tab" data-t="week" aria-selected="${state.tab === 'week'}">Неделя</button>
+      <button role="tab" data-t="term" aria-selected="${state.tab === 'term'}">Семестр</button>
+    </div>`;
+}
+
+function lessonCard(kind, item, opts = {}) {
+  const { showGroup = false, showTeacher = true, showRoom = true } = opts;
+  const parts = [];
+  if (showRoom && item.room) parts.push(`<a class="link-pill link-pill--room" href="#/r/${item.room.id}" data-link>${ICON.home}${esc(item.room.name)}</a>`);
+  if (showTeacher && item.teacher) parts.push(`<a class="link-pill link-pill--teacher" href="#/t/${item.teacher.id}" data-link>${ICON.user}${esc(item.teacher.name)}</a>`);
+  if (showGroup) {
+    for (const g of item.groups.slice(0, 4)) {
+      parts.push(`<a class="link-pill link-pill--group" href="#/g/${g.id}" data-link>${ICON.group}${esc(g.name)}</a>`);
+    }
+    if (item.groups.length > 4) parts.push(`<span class="link-pill">+${item.groups.length - 4}</span>`);
+  }
+  return `
+    <div class="lesson lesson--${item.kind}">
+      <div class="lesson__title">${esc(item.name)}</div>
+      ${KIND_LABEL[item.kind] ? `<div class="lesson__kind">${KIND_LABEL[item.kind]}</div>` : ''}
+      ${item.sub ? `<div class="lesson__sub">подгруппа «${esc(item.sub)}»</div>` : ''}
+      ${parts.length ? `<div class="lesson__links">${parts.join('')}</div>` : ''}
+    </div>`;
+}
+
+function dayBlock(day, { compact = false } = {}) {
+  const rel = relLabel(day.date);
+  const kind = state.route.kind;
+  return `
+    <div class="day-label">
+      <h2>${esc(compact ? WEEKDAYS_SHORT[parseYmd(day.date).getDay()] : fmtDay(day.date))}</h2>
+      <span>${rel || ''}${rel ? ' · ' : ''}${day.pairs.length} ${plural(day.pairs.length, 'пара', 'пары', 'пар')}</span>
+    </div>
+    <div class="pairs">
+      ${day.pairs.map((p) => `
+        <div class="pair">
+          <div class="pair__time">
+            <span class="pair__num">${p.n} пара</span>
+            <b>${esc(p.time.split('–')[0] || '')}</b>
+            <span>${esc(p.time.split('–')[1] || '')}</span>
+          </div>
+          <div>${p.items.map((it) => lessonCard(kind, it, {
+            showGroup: kind !== 'group',
+            showTeacher: kind !== 'teacher',
+            showRoom: kind !== 'room',
+          })).join('')}</div>
+        </div>`).join('')}
+    </div>`;
+}
+
+function emptyState(nextDay) {
+  return `
+    <div class="card empty">
+      <div class="empty__icon">${ICON.calendarEmpty}</div>
+      <b>Занятий нет</b>
+      <div>Можно выдохнуть — по расписанию на этот день пар не стоит.</div>
+      ${nextDay ? `<div style="margin-top:14px"><a class="btn" href="#/jump/${nextDay.date}" data-jump="${nextDay.date}">Ближайшие занятия — ${esc(fmtDay(nextDay.date))}</a></div>` : ''}
+    </div>`;
+}
+
+function renderTabContent() {
+  const host = $('#tabContent');
+  if (!host) return;
+  const data = state.data;
+  const kind = state.route.kind;
+
+  if (!data || !data.days) {
+    host.innerHTML = `<div class="skeleton"><div class="sk"></div><div class="sk"></div><div class="sk sk--sm"></div></div>`;
+    return;
+  }
+
+  const days = data.days;
+  const withPairs = days.filter((d) => d.pairs.length);
+  const t = ymd(today());
+
+  if (state.tab === 'today') {
+    const day = days.find((d) => d.date === t);
+    const next = withPairs.find((d) => d.date > t);
+    const prev = [...withPairs].reverse().find((d) => d.date < t);
+    let html = '';
+    if (day && day.pairs.length) html = dayBlock(day);
+    else if (next && (!day || day.date === t)) {
+      html = `<div class="card empty">
+          <div class="empty__icon">${ICON.calendarEmpty}</div>
+          <b>Сегодня занятий нет</b>
+          <div>${prev ? 'Ближайший учебный день со парами — ниже.' : ''}</div>
+        </div>` + dayBlock(next);
+    } else {
+      html = emptyState(withPairs[0]);
+    }
+    host.innerHTML = html;
+    return;
+  }
+
+  if (state.tab === 'week') {
+    const base = mondayOf(addDays(today(), state.weekOffset * 7));
+    const week = [];
+    for (let i = 0; i < 6; i++) {
+      const date = ymd(addDays(base, i));
+      const day = days.find((d) => d.date === date) || { date, pairs: [] };
+      week.push(day);
+    }
+    const isCurrentWeek = state.weekOffset === 0;
+    const rangeEnd = addDays(base, 5);
+    const sameMonth = base.getMonth() === rangeEnd.getMonth();
+    const rangeLabel = sameMonth
+      ? `${base.getDate()}–${rangeEnd.getDate()} ${MONTHS[rangeEnd.getMonth()]}`
+      : `${base.getDate()} ${MONTHS[base.getMonth()].slice(0, 3)} — ${rangeEnd.getDate()} ${MONTHS[rangeEnd.getMonth()].slice(0, 3)}`;
+    const nav = `
+      <div class="day-label">
+        <h2>${rangeLabel}</h2>
+        <span>
+          <button class="chip chip--ghost" id="weekPrev">←</button>
+          <button class="chip chip--ghost" id="weekNext">→</button>
+        </span>
+      </div>`;
+    const narrow = window.matchMedia('(max-width: 640px)').matches;
+    if (narrow) {
+      host.innerHTML = nav + week.map((d) => (d.pairs.length ? dayBlock(d) :
+        `<div class="day-label"><h2>${WEEKDAYS_SHORT[parseYmd(d.date).getDay()]}</h2><span>нет пар</span></div>`)).join('');
+    } else {
+      const maxPair = Math.max(1, ...week.flatMap((d) => d.pairs.map((p) => p.n)));
+      const timesMap = {};
+      for (const d of week) for (const p of d.pairs) if (!timesMap[p.n]) timesMap[p.n] = p.time;
+      const rows = [];
+      const todayStr = ymd(today());
+      for (let n = 1; n <= maxPair; n++) {
+        const t = (timesMap[n] || '').split('–');
+        rows.push(`<div class="week-grid__time"><b>${n}</b>${t[0] ? t[0] : ''}</div>`);
+        for (const d of week) {
+          const p = d.pairs.find((x) => x.n === n);
+          if (!p) { rows.push('<div class="week-cell week-cell--empty"></div>'); continue; }
+          const it = p.items[0];
+          const uniq = [...new Set(p.items.map((x) => x.name))];
+          const multi = p.items.length > 1;
+          const title = uniq.length === 1 ? uniq[0] : uniq.join(' / ');
+          const sub = [it.room?.name, kind === 'group' ? it.teacher?.name.split(' ')[0] : null]
+            .filter(Boolean).join(' · ');
+          rows.push(`<div class="week-cell${d.date === todayStr ? ' week-cell--today' : ''}" data-date="${d.date}">
+              <b>${esc(title)}</b>
+              <span>${esc(sub)}${multi ? ' · по подгр.' : ''}</span>
+            </div>`);
+        }
+      }
+      host.innerHTML = nav + `<div class="week-grid">
+          <div></div>${week.map((d) => `<div class="week-grid__head${d.date === todayStr ? ' week-grid__head--today' : ''}">${WEEKDAYS_SHORT[parseYmd(d.date).getDay()]}<br><span style="font-weight:500">${parseYmd(d.date).getDate()}</span></div>`).join('')}
+          ${rows.join('')}
+        </div>`;
+    }
+    $('#weekPrev')?.addEventListener('click', () => { state.weekOffset--; renderTabContent(); });
+    $('#weekNext')?.addEventListener('click', () => { state.weekOffset++; renderTabContent(); });
+    return;
+  }
+
+  // семестр
+  if (!withPairs.length) { host.innerHTML = emptyState(null); return; }
+  host.innerHTML = withPairs.map((d) => dayBlock(d)).join('');
+}
+
+function screenEntity(kind, id) {
+  setTabbarVisible(true);
+  state.route = { name: 'entity', kind, id: String(id) };
+  state.weekOffset = 0;
+  state.data = null;
+  $('#refreshBtn').hidden = false;
+  markTab();
+
+  const idx = state.index;
+  let ent = null;
+  let subtitle = '';
+
+  if (kind === 'group') {
+    const g = idx.groups.find((x) => x.id === String(id));
+    if (!g) return notFound('Группа не найдена');
+    const fac = idx.faculties.find((f) => f.id === g.facultId);
+    ent = { id: g.id, title: g.name, facultId: g.facultId, course: g.course };
+    subtitle = [fac?.short || fac?.name, g.course].filter(Boolean).join(' · ');
+  } else if (kind === 'teacher') {
+    const t = idx.teachers.find((x) => x.id === String(id));
+    if (!t) return notFound('Преподаватель не найден');
+    const k = idx.kafedras.find((x) => x.id === t.kafedraId);
+    ent = { id: t.id, title: t.name, kafedraId: t.kafedraId, facultId: t.facultId };
+    subtitle = k?.title || '';
+  } else {
+    const r = idx.rooms.find((x) => x.id === String(id));
+    if (!r) return notFound('Аудитория не найдена');
+    const b = idx.buildings.find((x) => x.no === r.korpus);
+    ent = { id: r.id, title: r.name, korpus: r.korpus, storey: r.storey };
+    subtitle = b ? b.address : '';
+  }
+  ent.subtitle = subtitle;
+
+  view.innerHTML = `
+    <section>
+      ${entityHeader(kind, ent)}
+      ${segControl()}
+      <div id="tabContent"></div>
+      <div id="extraInfo"></div>
+    </section>`;
+
+  $('#shareBtn')?.addEventListener('click', async () => {
+    const url = location.href;
+    const text = `${ent.title} — расписание ОГУ`;
+    if (navigator.share) { try { await navigator.share({ title: text, url }); } catch { /* отменили */ } }
+    else { await navigator.clipboard.writeText(url); toast('Ссылка скопирована'); }
+  });
+
+  $('#pinBtn')?.addEventListener('click', () => {
+    const cur = localStorage.getItem('osu.pinnedGroup');
+    if (cur === ent.id) localStorage.removeItem('osu.pinnedGroup');
+    else localStorage.setItem('osu.pinnedGroup', ent.id);
+    screenEntity('group', ent.id);
+    toast(cur === ent.id ? 'Группа откреплена' : 'Группа сохранена');
+  });
+
+  view.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => {
+    state.tab = b.dataset.t;
+    view.querySelectorAll('[data-t]').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    renderTabContent();
+  }));
+
+  renderTabContent();
+
+  getSchedule(kind, ent.id).then((data) => {
+    state.data = data;
+    renderTabContent();
+    if (kind === 'room') renderRoomInfo(ent);
+    if (data.stale) toast('Нет сети — показано сохранённое расписание');
+  }).catch((e) => {
+    $('#tabContent').innerHTML = `
+      <div class="card empty">
+        <div class="empty__icon">${ICON.info}</div>
+        <b>Не удалось загрузить</b>
+        <div>osu.ru не ответил (${esc(String(e.message || e))}). Проверьте интернет и попробуйте ещё раз.</div>
+        <div style="margin-top:14px"><button class="btn btn--primary" id="retry">Повторить</button></div>
+      </div>`;
+    $('#retry')?.addEventListener('click', () => screenEntity(kind, ent.id));
+  });
+}
+
+function renderRoomInfo(ent) {
+  const b = state.index.buildings.find((x) => x.no === ent.korpus);
+  const host = $('#extraInfo');
+  if (!b) return;
+  const q = encodeURIComponent(`Оренбург, ${b.address}`);
+  host.innerHTML = `
+    <div class="section-title">Как добраться</div>
+    <div class="card card--pad0">
+      <div class="info-list" style="padding:4px 16px">
+        <div class="info-row">${ICON.home}<div><small>Адрес</small>${esc(b.address)}</div></div>
+        ${b.transport ? `<div class="info-row">${ICON.bus}<div><small>Транспорт</small>${esc(b.transport)}</div></div>` : ''}
+        <div class="info-row">${ICON.pin}<div><a href="https://yandex.ru/maps/?text=${q}" target="_blank" rel="noopener">Открыть на карте</a></div></div>
+      </div>
+    </div>`;
+}
+
+function notFound(msg) {
+  view.innerHTML = `<div class="card empty"><div class="empty__icon">${ICON.info}</div><b>${esc(msg)}</b>
+    <div>Попробуйте найти заново.</div>
+    <div style="margin-top:14px"><a class="btn btn--primary" href="#/" data-link>К поиску</a></div></div>`;
+}
+
+/* ---------------------------------------------------------------- факультет / корпус */
+function screenFaculty(id) {
+  setTabbarVisible(true);
+  state.route = { name: 'faculty', id: String(id) };
+  markTab();
+  $('#refreshBtn').hidden = true;
+  const fac = state.index.faculties.find((f) => f.id === String(id));
+  if (!fac) return notFound('Подразделение не найдено');
+  const info = state.index.facultyInfo[fac.id] || {};
+  const groups = state.index.groups.filter((g) => g.facultId === fac.id);
+  const building = state.index.buildings.find((b) => b.faculties.some((f) => f.includes(fac.name.split(' ')[1] || fac.name)));
+
+  view.innerHTML = `
+    <section>
+      <div class="entity-head">
+        <div class="entity-head__badge">${ICON.group}</div>
+        <div><h1>${esc(fac.name)}</h1><p class="sub">${esc(fac.short)}</p></div>
+      </div>
+
+      <div class="section-title">Деканат</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          ${info.head ? `<div class="info-row">${ICON.user}<div><small>${esc(info.headRole || 'Руководитель')}</small>${esc(info.head)}</div></div>` : ''}
+          ${info.phones ? `<div class="info-row">${ICON.phone}<div><small>Телефон</small>${esc(info.phones)}</div></div>` : ''}
+          ${info.email ? `<div class="info-row">${ICON.mail}<div><small>E-mail</small><a href="mailto:${esc(info.email)}">${esc(info.email)}</a></div></div>` : ''}
+          ${info.rooms ? `<div class="info-row">${ICON.home}<div><small>Кабинеты</small>${esc(info.rooms)}</div></div>` : ''}
+          ${building ? `<div class="info-row">${ICON.pin}<div><small>Корпус</small>${esc(building.address)}</div></div>` : ''}
+          <div class="info-row">${ICON.info}<div><a href="${esc(info.url || 'http://www.osu.ru/doc/46')}" target="_blank" rel="noopener">Страница подразделения на osu.ru</a></div></div>
+        </div>
+      </div>
+
+      <div class="section-title">Группы (${groups.length})</div>
+      <div class="chips">
+        ${groups.map((g) => `<a class="chip" href="#/g/${g.id}" data-link>${esc(g.name)}</a>`).join('')}
+      </div>
+    </section>`;
+}
+
+function screenBuilding(no) {
+  setTabbarVisible(true);
+  state.route = { name: 'building', no: String(no) };
+  markTab();
+  $('#refreshBtn').hidden = true;
+  const b = state.index.buildings.find((x) => x.no === Number(no));
+  if (!b) return notFound('Корпус не найден');
+  const rooms = state.index.rooms.filter((r) => r.korpus === b.no);
+  const q = encodeURIComponent(`Оренбург, ${b.address}`);
+  view.innerHTML = `
+    <section>
+      <div class="entity-head">
+        <div class="entity-head__badge">${ICON.home}</div>
+        <div><h1>Корпус ${b.no}</h1><p class="sub">${esc(b.address)}</p></div>
+      </div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          ${b.transport ? `<div class="info-row">${ICON.bus}<div><small>Транспорт</small>${esc(b.transport)}</div></div>` : ''}
+          <div class="info-row">${ICON.pin}<div><a href="https://yandex.ru/maps/?text=${q}" target="_blank" rel="noopener">Открыть на карте</a></div></div>
+          ${b.faculties.length ? `<div class="info-row">${ICON.group}<div><small>Подразделения</small>${b.faculties.map(esc).join(', ')}</div></div>` : ''}
+        </div>
+      </div>
+      <div class="section-title">Аудитории (${rooms.length})</div>
+      <div class="chips">
+        ${rooms.map((r) => `<a class="chip" href="#/r/${r.id}" data-link>${esc(r.name)}</a>`).join('')}
+      </div>
+    </section>`;
+}
+
+function screenBuildings() {
+  setTabbarVisible(true);
+  state.route = { name: 'buildings' };
+  markTab();
+  $('#refreshBtn').hidden = true;
+  const buildings = [...state.index.buildings].sort((a, b) => a.no - b.no);
+  view.innerHTML = `
+    <section>
+      <h1 class="h1">Учебные корпуса</h1>
+      <p class="sub">Адреса, транспорт и аудитории. Аудитория вида «3-306» — корпус 3, 3 этаж, 306.</p>
+      <div style="margin-top:16px">
+        ${buildings.map((b) => {
+          const rooms = state.index.rooms.filter((r) => r.korpus === b.no).length;
+          return `<a class="card" href="#/b/${b.no}" data-link style="display:block">
+            <div style="display:flex;align-items:center;gap:12px">
+              <div class="entity-head__badge">${b.no}</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700">${esc(b.address)}</div>
+                <div class="sub" style="margin-top:2px">${b.faculties.length} подразделений · ${rooms} аудиторий</div>
+              </div>
+            </div>
+          </a>`;
+        }).join('')}
+      </div>
+    </section>`;
+}
+
+/* ---------------------------------------------------------------- роутер */
+async function route() {
+  if (!state.index) {
+    return;   // ждём загрузку индекса
+  }
+  const hash = location.hash.replace(/^#/, '') || '/';
+  const parts = hash.split('/').filter(Boolean);
+  window.scrollTo({ top: 0 });
+
+  if (!parts.length) return screenSearch();
+  const [kind, id] = parts;
+  if (kind === 'g') return screenEntity('group', id);
+  if (kind === 't') return screenEntity('teacher', id);
+  if (kind === 'r') return screenEntity('room', id);
+  if (kind === 'f') return screenFaculty(id);
+  if (kind === 'b') return screenBuilding(id);
+  if (kind === 'buildings') return screenBuildings();
+  return screenSearch();
+}
+
+/* ---------------------------------------------------------------- запуск */
+async function boot() {
+  initTheme();
+  window.addEventListener('hashchange', route);
+  window.addEventListener('scroll', () => {
+    $('#topbar').classList.toggle('is-scrolled', window.scrollY > 4);
+  }, { passive: true });
+
+  tabbar.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-nav]');
+    if (!a) return;
+    e.preventDefault();
+    const pinned = localStorage.getItem('osu.pinnedGroup');
+    if (!pinned) { toast('Сначала откройте свою группу и нажмите «Моя группа»'); return; }
+    if (state.route.name === 'entity' && state.route.kind === 'group' && state.route.id === pinned) {
+      state.tab = 'today';
+      renderTabContent();
+      return;
+    }
+    location.hash = `#/g/${pinned}`;
+    state.tab = 'today';
+  });
+
+  $('#refreshBtn').addEventListener('click', () => {
+    if (state.route.name === 'entity') {
+      const { kind, id } = state.route;
+      localStorage.removeItem('osu.schedules.v1');
+      toast('Обновляем…');
+      screenEntity(kind, id);
+    }
+  });
+
+  view.innerHTML = `<div class="skeleton"><div class="sk"></div><div class="sk"></div><div class="sk sk--sm"></div></div>`;
+
+  try {
+    state.index = await getIndex();
+    buildIndex(state.index);
+  } catch (e) {
+    view.innerHTML = `<div class="card empty"><div class="empty__icon">${ICON.info}</div>
+      <b>Справочник не загрузился</b><div>Проверьте подключение и обновите страницу.</div></div>`;
+    return;
+  }
+
+  await route();
+
+  // service worker: в разработке (localhost) не регистрируем, чтобы не отдавать
+  // устаревшую оболочку; для проверки PWA — добавьте ?sw=1 к адресу
+  const isLocal = ['localhost', '127.0.0.1', '0.0.0.0'].includes(location.hostname);
+  const forceSW = new URLSearchParams(location.search).get('sw') === '1';
+  if ('serviceWorker' in navigator && (!isLocal || forceSW)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.addEventListener('online', () => toast('Снова онлайн'));
+  window.addEventListener('offline', () => toast('Офлайн — показываем сохранённое'));
+}
+
+boot();
