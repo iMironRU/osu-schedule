@@ -187,7 +187,10 @@ export function createPush({ stateDir, port, log = console.log }) {
     if (!groups.length) return { title: 'нет групп', body: '', empty: true, date };
     const fake = { groups, tz, homework: normHomework(body.homework) };
     const digest = withHomework(await digestFor(fake, date), fake, date);
-    return { title: digest.title, body: digest.body, empty: digest.empty, date };
+    return {
+      title: digest.title, body: digest.body, empty: digest.empty, date,
+      url: `/g/${groups[0]}?d=${date}`,
+    };
   }
 
   async function tick() {
@@ -212,7 +215,7 @@ export function createPush({ stateDir, port, log = console.log }) {
       const ok = await send(sub, {
         title: digest.title,
         body: digest.body,
-        url: `/g/${digest.groupId}`,
+        url: `/g/${digest.groupId}?d=${tomorrow}`,
         tag: `osu-${tomorrow}`,
       });
       if (ok) {

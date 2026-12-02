@@ -986,6 +986,7 @@ function screenEntity(kind, id) {
   state.route = { name: 'entity', kind, id: String(id) };
   state.weekOffset = 0;
   state.dayOffset = 0;
+  applyDayParam();
   state.data = null;
   $('#refreshBtn').hidden = false;
   markTab();
@@ -1871,7 +1872,21 @@ const KIND_BY_PREFIX = { g: 'group', t: 'teacher', r: 'room', f: 'faculty' };
 /** Подменяем адрес на человекочитаемый, не плодя записей в истории. */
 function canonicalize(kind, id) {
   const want = `/${PREFIX[kind]}/${encodeURI(slugFor(kind, id))}`;
-  if (location.pathname !== want) history.replaceState(null, '', want);
+  // query сохраняем: в нём может быть ?d=2026-12-03 из уведомления
+  if (location.pathname !== want) history.replaceState(null, '', want + location.search);
+}
+
+/** ?d=YYYY-MM-DD (ссылка из вечернего push) — открыть именно этот день. */
+function applyDayParam() {
+  const d = new URLSearchParams(location.search).get('d');
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const target = new Date(`${d}T00:00:00`);
+  const now = new Date(`${ymd(today())}T00:00:00`);
+  const diff = Math.round((target - now) / 86400000);
+  if (!Number.isFinite(diff) || Math.abs(diff) > 400) return false;
+  state.tab = 'today';
+  state.dayOffset = diff;
+  return true;
 }
 
 async function route() {
