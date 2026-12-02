@@ -1,4 +1,12 @@
-name: deploy
+# Ежедневная пересборка справочников ОГУ и коммит результата в репозиторий.
+# Приложение живёт на хабе (osu.schedule.imiron.ru); этот workflow держит
+# web/data/index.json свежим.
+#
+# GitHub Pages сознательно не используется: страница на https не может тянуть
+# http-расписание osu.ru (mixed content) — нужен прокси, он есть только на своём
+# сервере (server.mjs) или в Cloudflare Worker (см. proxy/).
+
+name: data
 
 on:
   push:
@@ -9,11 +17,9 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: data
   cancel-in-progress: true
 
 jobs:
@@ -26,7 +32,7 @@ jobs:
         with:
           node-version: '22'
 
-      # сборка справочников: ~700 вежливых запросов к osu.ru, 5–10 минут
+      # сборка справочников: ~1300 вежливых запросов к osu.ru, 10–20 минут
       - name: Справочники ОГУ
         run: node scraper/build_data.mjs --out web/data
 
@@ -59,18 +65,3 @@ jobs:
           else
             echo 'данные не изменились'
           fi
-
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
