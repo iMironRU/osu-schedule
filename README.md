@@ -145,13 +145,15 @@ docker build -t osu-schedule . && docker run -d --name osu-schedule \
 | Прокси-кэш ответов osu.ru | `/opt/osu-schedule/.cache` |
 | NetBox | устройство 78 «VPS Hub-Hestia (cp.aplicon.ru)», сервис `osu-schedule` tcp/5180, записи `osu.schedule` и `schedule` в зоне `imiron.ru` |
 
-Обновление кода:
+Обновление кода одной командой:
 
 ```bash
-rsync -az --exclude '.cache' --exclude 'recon' --exclude '.git' \
-  server.mjs package.json web scraper hub:/opt/osu-schedule/
-ssh hub 'chown -R osuapp:osuapp /opt/osu-schedule && systemctl restart osu-schedule'
+./deploy/deploy.sh          # пишет web/build.json (коммит + дата) и выкладывает
 ```
+
+Скрипт берёт `git rev-parse --short HEAD`, пишет `web/build.json`, синхронизирует
+файлы на хаб и перезапускает сервис. Версия видна в приложении: **Настройки →
+Версия** (коммит, дата сборки, дата справочников) + кнопка «Проверить обновление».
 
 Файлы для этого лежат в `deploy/`: юнит и таймер, шаблоны nginx для Hestia,
 скрипт создания DNS-записей Selectel, синхронизация с NetBox.
