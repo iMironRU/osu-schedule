@@ -120,6 +120,10 @@
   /* фиксированные лимиты в пикселях: проценты внутри грида/флекса не ограничивали высоту
      и логотип вылезал за плашку */
   .uni__logo img { max-width: 88px; max-height: 44px; width: auto; height: auto; object-fit: contain; display: block; }
+  /* широкие логотипы-локапы (ОГУ) — плашка шире, иначе надпись внутри нечитаема */
+  .uni__logo--wide { width: 152px; }
+  .uni__logo--wide img { max-width: 136px; max-height: 40px; }
+
   /* тёмные логотипы читаются только на светлой плашке */
   .uni__logo--light { background: #fff; border-color: #fff; }
 
@@ -217,7 +221,7 @@
       <div class="grid grid--2">
         <article class="uni">
           <div class="uni__top">
-            <span class="uni__logo"><img src="img/osu.png" alt="Оренбургский государственный университет" width="470" height="135"></span>
+            <span class="uni__logo uni__logo--wide"><img src="img/osu.png" alt="Оренбургский государственный университет" width="470" height="135"></span>
             <div>
               <h3>Оренбургский государственный университет</h3>
               <p>osu.ru · расписание занятий, зачётов и экзаменов</p>
