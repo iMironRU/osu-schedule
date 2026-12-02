@@ -171,6 +171,8 @@
   .kindrow--credit em { background: #60a5fa1f; color: #bfdbfe; }
   .kindrow--exam em { background: #a78bfa1f; color: #ddd6fe; }
 
+  .short .footer .next { display: none; }
+
   .qr { display: flex; gap: 40px; align-items: center; margin-top: 56px; }
   .qr img { width: 300px; height: 300px; border-radius: 24px; background: #fff; padding: 14px; }
   .qr .qrtext b { font-size: 38px; display: block; }
@@ -376,6 +378,9 @@
 <script>
   // ?square — квадратные 1080×1080 для сторис и аватара
   if (location.search.includes('square')) document.documentElement.classList.add('sq');
+  // ?short — версия для короткого ролика: счётчик «N / 6» не показываем,
+  // иначе в ролике из четырёх слайдов он врёт
+  if (location.search.includes('short')) document.documentElement.classList.add('short');
 </script>
 </body>
 </html>

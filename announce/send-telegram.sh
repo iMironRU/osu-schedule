@@ -6,6 +6,7 @@
 #
 #   ./announce/send-telegram.sh                        # два альбома + два ролика со звуком
 #   ./announce/send-telegram.sh "" silent              # только ролики без звука
+#   ./announce/send-telegram.sh "" short               # только короткие ролики без звука
 set -euo pipefail
 
 CHAT="${1:-$(grep -m1 '^TELEGRAM_HOME_CHANNEL=' "$HOME/.hermes/.env" | cut -d= -f2- | tr -d '"')}"
@@ -49,7 +50,10 @@ send_video() {
     | python3 -c "import json,sys; d=json.load(sys.stdin); print('видео', '$file', '→', 'ok, id '+str(d['result']['message_id']) if d.get('ok') else d)"
 }
 
-if [ "$WHAT" = "silent" ]; then
+if [ "$WHAT" = "short" ]; then
+  send_video "osu-anons-1080x1350-short-silent.mp4" "Короткая версия без звука — 13 секунд, 1080×1350: обложка → поиск → цвета → установка." 1080 1350
+  send_video "osu-anons-1080x1080-short-silent.mp4" "Короткая версия без звука, квадрат 1080×1080." 1080 1080
+elif [ "$WHAT" = "silent" ]; then
   send_video "osu-anons-1080x1350-silent.mp4" "Тот же ролик без звука — 1080×1350, 33 секунды." 1080 1350
   send_video "osu-anons-1080x1080-silent.mp4" "Без звука, квадрат 1080×1080." 1080 1080
 else
