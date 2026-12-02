@@ -111,7 +111,12 @@ button { font: inherit; color: inherit; }
   text-transform: uppercase; color: var(--muted);
 }
 
-.topbar__actions { display: flex; gap: 6px; }
+.topbar__actions { display: flex; gap: 6px; margin-left: auto; }
+/* когда верхнее меню видно, оно само отжимает себя вправо — кнопкам нужен только отступ,
+   иначе auto-margin делит свободное место между меню и кнопками и меню уезжает в середину */
+@media (min-width: 1024px) {
+  .topbar__actions { margin-left: 14px; }
+}
 .icon-btn {
   width: 38px; height: 38px;
   display: grid; place-items: center;
@@ -596,6 +601,18 @@ html[data-theme="dark"] .lesson--other { --kind-color: #94a3b8; --kind-ink: #cbd
 }
 .tabbar a svg { width: 21px; height: 21px; }
 .tabbar a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+
+/* ---------------------------------------------------- переключение дня */
+.day-nav {
+  display: flex; align-items: center; gap: 8px;
+  margin: 2px 0 12px;
+}
+.day-nav .chip { padding: 6px 12px; font-size: 13px; }
+.day-nav__label {
+  flex: 1; text-align: center;
+  font-size: 12.5px; color: var(--muted); font-weight: 600;
+}
+.day-nav__today { font-size: 12px; padding: 5px 10px; }
 
 /* ---------------------------------------------------- домашние задания */
 .nav-badge {

@@ -110,6 +110,7 @@ const state = {
   route: { name: 'search' },
   tab: 'today',
   weekOffset: 0,
+  dayOffset: 0,         // сдвиг дня в режиме «Сегодня» (можно уходить в прошлое и будущее)
   termPast: false,      // показывать в семестре прошедшие дни
   cleanup: null,        // снятие обработчиков предыдущего экрана
   data: null,          // расписание текущей сущности
@@ -518,10 +519,26 @@ function entityHeader(kind, ent) {
     </div>`;
 }
 
+/** Подпись вкладки дня: «Сегодня» → «Завтра» → «пн» — чтобы было видно, куда ушёл. */
+function dayTabLabel() {
+  const off = state.dayOffset || 0;
+  if (!off) return 'Сегодня';
+  const iso = ymd(addDays(today(), off));
+  const rel = relLabel(iso);
+  if (rel) return rel[0].toUpperCase() + rel.slice(1);
+  return String(WEEKDAYS_SHORT[parseYmd(iso).getDay()] || '').toLowerCase();
+}
+
+/** Подпись вкладки живёт отдельно от табов: экран не перерисовывается целиком. */
+function syncDayTab() {
+  const b = document.querySelector('[data-t="today"]');
+  if (b) b.textContent = dayTabLabel();
+}
+
 function segControl() {
   return `
     <div class="segmented" role="tablist">
-      <button role="tab" data-t="today" aria-selected="${state.tab === 'today'}">Сегодня</button>
+      <button role="tab" data-t="today" aria-selected="${state.tab === 'today'}">${dayTabLabel()}</button>
       <button role="tab" data-t="week" aria-selected="${state.tab === 'week'}">Неделя</button>
       <button role="tab" data-t="term" aria-selected="${state.tab === 'term'}">Семестр</button>
     </div>`;
@@ -649,6 +666,20 @@ function dayBlock(day, { compact = false } = {}) {
     ${pairsHtml(day)}`;
 }
 
+/** Стрелки «день назад / вперёд» + возврат к сегодняшнему дню. */
+function dayNavHtml(iso) {
+  const off = state.dayOffset || 0;
+  const rel = relLabel(iso);
+  const label = rel || `${WEEKDAYS_SHORT[parseYmd(iso).getDay()]}, ${fmtDay(iso, { withWeekday: false })}`;
+  return `
+    <div class="day-nav">
+      <button class="chip chip--ghost" id="dayPrev" aria-label="Предыдущий день">←</button>
+      <span class="day-nav__label">${esc(String(label).toLowerCase())}</span>
+      <button class="chip chip--ghost" id="dayNext" aria-label="Следующий день">→</button>
+      ${off ? '<button class="chip chip--ghost day-nav__today" id="dayToday">к сегодня</button>' : ''}
+    </div>`;
+}
+
 function emptyState(nextDay) {
   return `
     <div class="card empty">
@@ -662,6 +693,7 @@ function emptyState(nextDay) {
 function renderTabContent() {
   const host = $('#tabContent');
   if (!host) return;
+  syncDayTab();
   if (state.cleanup) { state.cleanup(); state.cleanup = null; }
   const data = state.data;
   const kind = state.route.kind;
@@ -676,30 +708,47 @@ function renderTabContent() {
   const t = ymd(today());
 
   if (state.tab === 'today') {
-    const day = days.find((d) => d.date === t);
-    const next = withPairs.find((d) => d.date > t);
-    const prev = [...withPairs].reverse().find((d) => d.date < t);
-    let html = '';
-    if (day && day.pairs.length) html = dayBlock(day);
-    else if (next && (!day || day.date === t)) {
-      html = `<div class="card empty">
-          <div class="empty__icon">${ICON.calendarEmpty}</div>
-          <b>Сегодня занятий нет</b>
-          <div>${prev ? 'Ближайший учебный день со парами — ниже.' : ''}</div>
-        </div>` + dayBlock(next);
-    } else if (!next && withPairs.length) {
-      const lastDate = withPairs[withPairs.length - 1].date;
-      html = `
-        <div class="card end-note">
-          <div class="empty__icon">${ICON.calendarEmpty}</div>
-          <b>Дальше расписания пока нет</b>
-          <div>На сайте ОГУ занятия опубликованы по ${esc(fmtDay(lastDate, { withWeekday: false }))} — сегодня и позже пар ещё нет.</div>
-          <div class="sub" style="margin-top:6px">Расписание подтянется само, когда появится.</div>
-        </div>`;
+    const iso = ymd(addDays(today(), state.dayOffset || 0));
+    const day = days.find((d) => d.date === iso);
+    const firstDate = withPairs.length ? withPairs[0].date : '';
+    const lastDate = withPairs.length ? withPairs[withPairs.length - 1].date : '';
+    const next = withPairs.find((d) => d.date > iso);
+    const prev = [...withPairs].reverse().find((d) => d.date < iso);
+    const rel = relLabel(iso);
+
+    let body;
+    if (day && day.pairs.length) {
+      body = dayBlock(day);
+    } else if (!withPairs.length) {
+      body = emptyState(null);
     } else {
-      html = emptyState(withPairs[0]);
+      // день без пар: говорим прямо, почему пусто, и даём кнопку к ближайшему занятому дню
+      let why = 'В этот день занятий по расписанию нет.';
+      if (lastDate && iso > lastDate) {
+        why = `На сайте ОГУ занятия опубликованы по ${fmtDay(lastDate, { withWeekday: false })} — на этот день расписания ещё нет.`;
+      } else if (firstDate && iso < firstDate) {
+        why = `Расписание этого семестра начинается с ${fmtDay(firstDate, { withWeekday: false })} — раньше данных нет.`;
+      }
+      const jump = next || prev;
+      body = `
+        <div class="card empty">
+          <div class="empty__icon">${ICON.calendarEmpty}</div>
+          <b>${esc(rel ? `${rel} занятий нет` : 'Занятий нет')}</b>
+          <div>${esc(why)}</div>
+          ${jump ? `<div style="margin-top:14px"><button class="chip" id="dayJump" data-date="${jump.date}">${prev && !next ? 'Последний учебный день' : 'Ближайший учебный день'}: ${esc(fmtDay(jump.date, { withWeekday: false }))}</button></div>` : ''}
+        </div>`;
     }
-    host.innerHTML = html;
+    host.innerHTML = dayNavHtml(iso) + body;
+
+    $('#dayPrev')?.addEventListener('click', () => { state.dayOffset = (state.dayOffset || 0) - 1; renderTabContent(); });
+    $('#dayNext')?.addEventListener('click', () => { state.dayOffset = (state.dayOffset || 0) + 1; renderTabContent(); });
+    $('#dayToday')?.addEventListener('click', () => { state.dayOffset = 0; renderTabContent(); });
+    $('#dayJump')?.addEventListener('click', (e) => {
+      const target = new Date(`${e.currentTarget.dataset.date}T00:00:00`);
+      const now = new Date(`${ymd(today())}T00:00:00`);
+      state.dayOffset = Math.round((target - now) / 86400000);
+      renderTabContent();
+    });
     return;
   }
 
@@ -713,6 +762,18 @@ function renderTabContent() {
     }
     const lastDate = withPairs.length ? withPairs[withPairs.length - 1].date : '';
     const weekHasData = week.some((d) => d.pairs.length);
+    const firstDate = withPairs.length ? withPairs[0].date : '';
+    if (!weekHasData && firstDate && ymd(addDays(base, 5)) < firstDate) {
+      host.innerHTML = `
+        <div class="card end-note">
+          <div class="empty__icon">${ICON.calendarEmpty}</div>
+          <b>Раньше расписания нет</b>
+          <div>Расписание этого семестра начинается с ${esc(fmtDay(firstDate, { withWeekday: false }))}.</div>
+          <div class="sub" style="margin-top:10px"><button class="chip" id="weekToday">Вернуться к текущей неделе</button></div>
+        </div>`;
+      $('#weekToday')?.addEventListener('click', () => { state.weekOffset = 0; renderTabContent(); });
+      return;
+    }
     if (!weekHasData && lastDate && ymd(base) > lastDate) {
       host.innerHTML = `
         <div class="card end-note">
@@ -732,8 +793,9 @@ function renderTabContent() {
       <div class="day-label">
         <h2>${rangeLabel}</h2>
         <span>
-          <button class="chip chip--ghost" id="weekPrev">←</button>
-          <button class="chip chip--ghost" id="weekNext">→</button>
+          <button class="chip chip--ghost" id="weekPrev" aria-label="Предыдущая неделя">←</button>
+          ${isCurrentWeek ? '' : '<button class="chip chip--ghost" id="weekToday">текущая</button>'}
+          <button class="chip chip--ghost" id="weekNext" aria-label="Следующая неделя">→</button>
         </span>
       </div>`;
     const weekKinds = [...new Set(week.flatMap((d) => d.pairs.flatMap((p) => p.items.map((x) => x.kind))))];
@@ -778,6 +840,7 @@ function renderTabContent() {
     }
     $('#weekPrev')?.addEventListener('click', () => { state.weekOffset--; renderTabContent(); });
     $('#weekNext')?.addEventListener('click', () => { state.weekOffset++; renderTabContent(); });
+    $('#weekToday')?.addEventListener('click', () => { state.weekOffset = 0; renderTabContent(); });
     return;
   }
 
@@ -920,6 +983,7 @@ function screenEntity(kind, id) {
   setTabbarVisible(true);
   state.route = { name: 'entity', kind, id: String(id) };
   state.weekOffset = 0;
+  state.dayOffset = 0;
   state.data = null;
   $('#refreshBtn').hidden = false;
   markTab();
