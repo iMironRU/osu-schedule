@@ -325,6 +325,7 @@ function markTab() {
 
 /* ---------------------------------------------------------------- экран поиска */
 function screenSearch() {
+  setTitle('');
   setTabbarVisible(true);
   state.route = { name: 'search' };
   markTab();
@@ -1047,6 +1048,7 @@ function screenEntity(kind, id) {
   renderTabContent();
 
   state.entityTitle = kind === 'group' ? ent.title : (state.entityTitle || '');
+  setTitle(kind === 'room' ? `Аудитория ${ent.title}` : ent.title);
   getSchedule(kind, ent.id).then((data) => {
     state.data = data;
     buildNextIndex(data.days || []);
@@ -1163,6 +1165,7 @@ function screenBuilding(no) {
 }
 
 function screenBuildings() {
+  setTitle('Корпуса');
   setTabbarVisible(true);
   state.route = { name: 'buildings' };
   markTab();
@@ -1255,6 +1258,7 @@ function fmtDateTime(d) {
 }
 
 function screenSettings() {
+  setTitle('Настройки');
   setTabbarVisible(true);
   state.route = { name: 'settings' };
   markTab();
@@ -1352,6 +1356,20 @@ function screenSettings() {
         <input type="file" id="hwImportInput" accept="application/json,.json" hidden>
       </div>
       <div class="sub" id="hwMsg" style="margin-top:8px" hidden></div>
+
+      <div class="section-title">Приватность</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          <div class="info-row">${ICON.info}<div><small>Статистика посещений</small>${
+            !Number(window.OSU_CONFIG?.metrika || 0)
+              ? 'счётчик не настроен'
+              : (analyticsOff() ? 'выключена — Яндекс.Метрика не загружается' : 'включена: Яндекс.Метрика, обезличенно, без рекламных целей')}</div></div>
+        </div>
+      </div>
+      ${Number(window.OSU_CONFIG?.metrika || 0) ? `
+        <div class="chips" style="margin-top:10px">
+          <button class="chip" id="analyticsToggle">${analyticsOff() ? 'Включить статистику' : 'Выключить статистику'}</button>
+        </div>` : ''}
 
       <div class="section-title">Данные</div>
       <div class="chips">
@@ -1520,6 +1538,17 @@ function screenSettings() {
     el.textContent = text;
     el.style.color = isError ? '#ef4444' : '';
   };
+
+  $('#analyticsToggle')?.addEventListener('click', () => {
+    const off = analyticsOff();
+    try {
+      if (off) localStorage.removeItem('osu.analyticsOff');
+      else localStorage.setItem('osu.analyticsOff', '1');
+    } catch { /* приватный режим */ }
+    toast(off ? 'Статистика включена' : 'Статистика выключена');
+    // счётчик подключается при загрузке страницы — перезагружаемся, чтобы отключить по-настоящему
+    setTimeout(() => location.reload(), 300);
+  });
 
   $('#hwExport')?.addEventListener('click', () => {
     if (!hwList().length) return;
@@ -1768,6 +1797,7 @@ function hwBlockHtml(date, n, name) {
 
 function screenHomework() {
   state.route = { name: 'homework' };
+  setTitle('Домашка');
   setTabbarVisible(true);
   markTab();
   const refresh = $('#refreshBtn');
@@ -1826,6 +1856,16 @@ function screenHomework() {
 }
 
 /* ---------------------------------------------------------------- роутер */
+const APP_TITLE = 'Расписание ОГУ';
+
+const analyticsOff = () => {
+  try { return localStorage.getItem('osu.analyticsOff') === '1'; } catch { return false; }
+};
+
+/** Заголовок окна = «что открыто» + бренд: попадёт в закладки, в шаринг и в отчёты статистики. */
+function setTitle(text) {
+  document.title = text ? `${text} — ${APP_TITLE}` : APP_TITLE;
+}
 const KIND_BY_PREFIX = { g: 'group', t: 'teacher', r: 'room', f: 'faculty' };
 
 /** Подменяем адрес на человекочитаемый, не плодя записей в истории. */
@@ -1835,6 +1875,14 @@ function canonicalize(kind, id) {
 }
 
 async function route() {
+  const result = await routeInner();
+  try {
+    window.osuHit?.(location.pathname + location.search, document.title);
+  } catch { /* статистика не должна ломать навигацию */ }
+  return result;
+}
+
+async function routeInner() {
   if (!state.index) {
     return;   // ждём загрузку индекса
   }
