@@ -39,11 +39,7 @@ node server.mjs            # http://localhost:5173
 Прокси нужен потому, что osu.ru работает только по `http`, а PWA по `https`
 не может обращаться к http-ресурсам (mixed content).
 
-Любой другой статический сервер тоже подойдёт:
-
-```bash
-cd web && python3 -m http.server 8000
-```
+Любой другой статический сервер тоже подойдёт (`npx serve web`, `python3 -m http.server` и т.п.).
 
 В этом случае приложение запрашивает расписание напрямую с osu.ru
 (у сайта открыт CORS: `Access-Control-Allow-Origin: *`) — работает,
@@ -55,12 +51,14 @@ cd web && python3 -m http.server 8000
 кафедры, аудитории (519), корпуса (15), контакты деканатов (16). Пересборка:
 
 ```bash
-python3 scraper/build_data.py --out web/data
+npm run data      # node scraper/build_data.mjs --out web/data
 ```
 
-Скрипт вежливо ходит по ajax-эндпоинту `pages/schedule/index.php`
-(`who` = 1 группа / 2 преподаватель / 3 аудитория), кэширует сырые ответы
-в `scraper/.cache/`, поэтому повторная сборка идёт без сети.
+Скрипт (Node, без зависимостей и без Python) вежливо ходит по ajax-эндпоинту
+`pages/schedule/index.php` (`who` = 1 группа / 2 преподаватель / 3 аудитория),
+кэширует сырые ответы в `scraper/.cache/`, поэтому повторная сборка идёт без сети.
+Профили преподавателей ищутся через форму `/doc/1034`; её поля нужно кодировать
+в KOI8-R — в скрипте для этого строится обратная таблица из `TextDecoder`.
 
 Как собираются профили преподавателей: у расписания свой `prep` id, у сайта —
 свой, поэтому скрипт ищет преподавателя по фамилии через форму `/doc/1034`
@@ -68,7 +66,7 @@ python3 scraper/build_data.py --out web/data
 Проверить качество связки:
 
 ```bash
-python3 scraper/verify_teachers.py web/data/index.json 60
+npm run verify    # node scraper/verify_teachers.mjs web/data/index.json 40
 ```
 
 Скрипт берёт случайные профили и сверяет, что страница osu.ru ссылается на тот
@@ -92,6 +90,28 @@ web/                # статика (то, что деплоится)
   icons/
 scraper/build_data.py
 server.mjs          # статика + прокси расписания
+```
+
+## Деплой
+
+**Свой сервер (рекомендуется).** Один процесс отдаёт и статику, и прокси —
+никаких внешних зависимостей:
+
+```bash
+docker build -t osu-schedule . && docker run -d --name osu-schedule \
+  -p 5173:5173 -v osu_cache:/app/.cache osu-schedule
+```
+
+Дальше TLS-терминация любым привычным способом (Nginx Proxy Manager, Caddy),
+домен вида `osu.example.ru`. PWA устанавливается на телефон только по HTTPS.
+
+**GitHub Pages.** Статика деплоится воркфлоу `.github/workflows/deploy.yml`
+(ежедневно пересобирает справочники и коммитит их). Но Pages — https, а osu.ru —
+http, поэтому нужен прокси: `proxy/cloudflare-worker.mjs` (бесплатный план),
+его адрес прописывается в `web/js/config.js`:
+
+```js
+window.OSU_CONFIG = { proxy: 'https://osu-proxy.<твой>.workers.dev' };
 ```
 
 ## Ограничения

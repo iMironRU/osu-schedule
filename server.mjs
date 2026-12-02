@@ -22,6 +22,7 @@ const TTL_MS = 10 * 60 * 1000;
 
 const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '').split('=')[1])
   || Number(process.argv[process.argv.indexOf('--port') + 1])
+  || Number(process.env.PORT)
   || 5173;
 
 mkdirSync(CACHE_DIR, { recursive: true });

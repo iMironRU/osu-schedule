@@ -15,6 +15,7 @@ const SHELL_FILES = [
   'index.html',
   'css/app.css',
   'js/app.js',
+  'js/config.js',
   'js/osu.js',
   'js/search.js',
   'manifest.webmanifest',

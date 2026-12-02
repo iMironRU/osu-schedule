@@ -34,17 +34,21 @@ function writeStore(store) {
 }
 
 /* ---------------- сеть ---------------- */
-let proxyMode = null;
+let proxyBase = null;   // '' — свой сервер рядом, null — ещё не знаем, false — прокси нет
+
+const configuredProxy = (typeof window !== 'undefined' && window.OSU_CONFIG?.proxy) || '';
 
 async function detectProxy() {
-  if (proxyMode !== null) return proxyMode;
+  if (proxyBase !== null) return proxyBase;
+  const base = configuredProxy.replace(/\/$/, '');
+  const health = base ? `${base}/api/health` : 'api/health';
   try {
-    const r = await fetch('api/health', { cache: 'no-store' });
-    proxyMode = r.ok;
+    const r = await fetch(health, { cache: 'no-store' });
+    proxyBase = r.ok ? base : false;
   } catch {
-    proxyMode = false;
+    proxyBase = false;
   }
-  return proxyMode;
+  return proxyBase;
 }
 
 function scheduleUrl(kind, id) {
@@ -58,7 +62,9 @@ function scheduleUrl(kind, id) {
 async function fetchRaw(kind, id) {
   const qs = scheduleUrl(kind, id);
   const viaProxy = await detectProxy();
-  const url = viaProxy ? `api/schedule?${qs}` : `${OSU_ORIGIN}/pages/schedule/?${qs}`;
+  const url = viaProxy === false
+    ? `${OSU_ORIGIN}/pages/schedule/?${qs}`
+    : `${viaProxy}/api/schedule?${qs}`.replace(/^\/api/, 'api');
   const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const buf = await res.arrayBuffer();

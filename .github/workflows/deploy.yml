@@ -1,0 +1,76 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 1 * * *'      # 06:00 по Оренбургу — обновляем справочники
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # сборка справочников: ~700 вежливых запросов к osu.ru, 5–10 минут
+      - name: Справочники ОГУ
+        run: node scraper/build_data.mjs --out web/data
+
+      - name: Проверка полноты данных
+        run: |
+          node -e "
+          const d = require('./web/data/index.json');
+          const must = { groups: 500, teachers: 500, rooms: 300, buildings: 10 };
+          let bad = false;
+          for (const [k, min] of Object.entries(must)) {
+            const n = d[k].length;
+            console.log(k, n);
+            if (n < min) { console.error('Слишком мало:', k, n); bad = true; }
+          }
+          const withUrl = d.teachers.filter(t => t.siteUrl).length;
+          console.log('профилей преподавателей', withUrl);
+          if (withUrl < d.teachers.length * 0.8) { console.error('Профили почти не сопоставились'); bad = true; }
+          process.exit(bad ? 1 : 0);
+          "
+
+      # свежие справочники коммитим в репозиторий, чтобы работал локальный запуск
+      - name: Обновить data в репозитории
+        run: |
+          git config user.name 'osu-schedule-bot'
+          git config user.email 'bot@users.noreply.github.com'
+          if [ -n "$(git status --porcelain web/data)" ]; then
+            git add web/data/index.json
+            git commit -m "data: справочники ОГУ от $(date -u +%d.%m.%Y)"
+            git push
+          else
+            echo 'данные не изменились'
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

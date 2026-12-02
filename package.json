@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs --port 5173",
-    "data": "python3 scraper/build_data.py --out web/data"
+    "data": "node scraper/build_data.mjs --out web/data",
+    "verify": "node scraper/verify_teachers.mjs web/data/index.json 40"
   },
   "engines": { "node": ">=20" }
 }
