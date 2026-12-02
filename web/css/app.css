@@ -794,3 +794,28 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 .term-day__body:not(:empty) { padding: 0 12px 12px; }
 .term-day--past { opacity: .6; }
 .term-day--past[open] { opacity: 1; }
+
+
+/* ---------------------------------------------------------- сетка плиток */
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.chip-grid .chip--grid {
+  justify-content: center;
+  text-align: center;
+  padding: 9px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .chip-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+  .chip-grid .chip--grid { font-size: 12.5px; padding: 8px 6px; }
+}
+
+/* поиск над списком */
+.search--inline { margin: 0 0 10px; }
+.search--inline .search__field { padding: 9px 12px; border-radius: 12px; box-shadow: var(--shadow-sm); }
+.search--inline .search__field input { font-size: 15px; }

@@ -882,10 +882,14 @@ function screenFaculty(id) {
       </div>
 
       <div class="section-title">Группы (${groups.length})</div>
-      <div class="chips">
-        ${groups.map((g) => `<a class="chip" href="${link('group', g.id)}" data-link>${esc(g.name)}</a>`).join('')}
-      </div>
+      ${chipList(groups, {
+        href: (g) => link('group', g.id),
+        label: (g) => g.name,
+        placeholder: 'Найти группу',
+      })}
     </section>`;
+
+  bindChipList();
 }
 
 function screenBuilding(no) {
@@ -911,10 +915,14 @@ function screenBuilding(no) {
         </div>
       </div>
       <div class="section-title">Аудитории (${rooms.length})</div>
-      <div class="chips">
-        ${rooms.map((r) => `<a class="chip" href="${link('room', r.id)}" data-link>${esc(r.name)}</a>`).join('')}
-      </div>
+      ${chipList(rooms, {
+        href: (r) => link('room', r.id),
+        label: (r) => r.name,
+        placeholder: 'Найти аудиторию',
+      })}
     </section>`;
+
+  bindChipList();
 }
 
 function screenBuildings() {
@@ -944,6 +952,58 @@ function screenBuildings() {
     </section>`;
 }
 
+
+/* ---------------------------------------------------------------- списки плиток
+   Длинные перечни (аудитории корпуса, группы подразделения) — сеткой равных
+   плиток: ряды не разъезжаются, а если пунктов много, сверху появляется поиск. */
+const CHIP_SEARCH_FROM = 20;
+
+/* «3-111a» на сайте бывает с латинской «a», а «3-305а» — с кириллической.
+   Приводим похожие буквы к кириллице, чтобы поиск не зависел от раскладки. */
+const LOOKALIKE = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
+const normChip = (v) => (v || '')
+  .toLowerCase()
+  .replace(/ё/g, 'е')
+  .split('')
+  .map((ch) => LOOKALIKE[ch] || ch)
+  .join('')
+  .replace(/[^0-9a-zа-я]+/g, '');
+
+function chipList(items, { href, label, placeholder = 'Поиск' }) {
+  if (!items.length) return '<div class="sub">Пусто.</div>';
+  const searchable = items.length >= CHIP_SEARCH_FROM;
+  return `
+    ${searchable ? `
+      <div class="search search--inline">
+        <div class="search__field">
+          ${ICON.search}
+          <input id="chipFilter" type="search" inputmode="search" autocomplete="off"
+                 placeholder="${esc(placeholder)} · всего ${items.length}" aria-label="${esc(placeholder)}">
+        </div>
+      </div>` : ''}
+    <div class="chip-grid" id="chipGrid">
+      ${items.map((it) => `<a class="chip chip--grid" href="${href(it)}" data-link data-q="${esc(normChip(label(it)))}">${esc(label(it))}</a>`).join('')}
+    </div>
+    <div class="sub" id="chipEmpty" hidden>Ничего не найдено</div>`;
+}
+
+function bindChipList() {
+  const input = $('#chipFilter');
+  const grid = $('#chipGrid');
+  if (!input || !grid) return;
+  const empty = $('#chipEmpty');
+  const items = [...grid.children];
+  input.addEventListener('input', () => {
+    const q = normChip(input.value);
+    let shown = 0;
+    for (const el of items) {
+      const ok = !q || (el.dataset.q || '').includes(q);
+      el.hidden = !ok;
+      if (ok) shown++;
+    }
+    if (empty) empty.hidden = shown > 0;
+  });
+}
 
 /* ---------------------------------------------------------------- настройки */
 let installPrompt = null;
