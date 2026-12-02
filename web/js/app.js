@@ -32,7 +32,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const PREFIX = { group: 'g', teacher: 't', room: 'r', faculty: 'f' };
 /** Человекочитаемая ссылка: #/g/26пи-б-рксицр, #/t/гришина-л-с, #/r/3-306 */
-const link = (kind, id) => `#/${PREFIX[kind]}/${encodeURI(slugFor(kind, id))}`;
+const link = (kind, id) => `/${PREFIX[kind]}/${encodeURI(slugFor(kind, id))}`;
 
 function ymd(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -142,16 +142,55 @@ const ICON = {
   calendarEmpty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 11h18M9 16h6"/></svg>',
 };
 
+/* ---------------------------------------------------------------- навигация
+   Адреса без решётки: /g/26pi-b-rksicr, /t/grishina-l-s, /r/3-306, /settings.
+   Переходы внутри приложения — pushState + наш роутер, без перезагрузки. */
+function navigate(path, { replace = false } = {}) {
+  if (path === location.pathname + location.search) { route(); return; }
+  if (replace) history.replaceState({}, '', path);
+  else history.pushState({}, '', path);
+  route();
+}
+
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  const a = e.target.closest('a[data-link]');
+  if (!a) return;
+  const url = new URL(a.getAttribute('href'), location.origin);
+  if (url.origin !== location.origin) return;
+  e.preventDefault();
+  navigate(url.pathname + url.hash);
+});
+
 /* ---------------------------------------------------------------- тема */
+const THEME_PREF = 'osu.theme';   // 'system' | 'light' | 'dark'
+
+function themePref() {
+  const v = localStorage.getItem(THEME_PREF);
+  return v === 'light' || v === 'dark' ? v : 'system';
+}
+
+function applyTheme(pref = themePref()) {
+  const dark = pref === 'dark'
+    || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#080b14' : '#f5f6fa');
+}
+
+function setTheme(pref) {
+  localStorage.setItem(THEME_PREF, pref);
+  applyTheme(pref);
+}
+
 function initTheme() {
-  const saved = localStorage.getItem('osu.theme');
-  const sys = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  const theme = saved || sys;
-  document.documentElement.dataset.theme = theme;
+  applyTheme();
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (themePref() === 'system') applyTheme();
+  });
   $('#themeBtn').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('osu.theme', next);
+    const dark = document.documentElement.dataset.theme === 'dark';
+    setTheme(dark ? 'light' : 'dark');
   });
 }
 
@@ -162,8 +201,9 @@ function markTab() {
   const r = state.route;
   const active = r.name === 'search' ? 'search'
     : r.name === 'buildings' ? 'buildings'
+    : r.name === 'settings' ? 'settings'
     : r.name === 'entity' && r.kind === 'group' ? 'my' : '';
-  for (const a of tabbar.querySelectorAll('[data-tab]')) {
+  for (const a of document.querySelectorAll('[data-tab]')) {
     if (a.dataset.tab === active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
@@ -258,7 +298,7 @@ function screenSearch() {
     input.closest('.search').appendChild(box);
     box.addEventListener('click', (e) => {
       const item = e.target.closest('.suggest__item');
-      if (item) location.hash = item.dataset.href.slice(1);
+      if (item) navigate(item.dataset.href);
     });
   };
 
@@ -274,7 +314,7 @@ function screenSearch() {
       items.forEach((el, i) => el.setAttribute('aria-selected', String(i === active)));
       items[active].scrollIntoView({ block: 'nearest' });
     } else if (e.key === 'Enter' && active >= 0) {
-      location.hash = items[active].dataset.href.slice(1);
+      navigate(items[active].dataset.href);
     } else if (e.key === 'Escape') closeSuggest();
   });
   document.addEventListener('click', (e) => {
@@ -283,7 +323,7 @@ function screenSearch() {
 
   view.querySelectorAll('[data-fac]').forEach((b) => b.addEventListener('click', () => {
     const fac = state.index.faculties.find((x) => x.id === b.dataset.fac);
-    location.hash = link('faculty', fac ? fac.id : b.dataset.fac).slice(1);
+    navigate(link('faculty', fac ? fac.id : b.dataset.fac));
   }));
 
   // убрать группу из избранного
@@ -348,7 +388,7 @@ function entityHeader(kind, ent) {
   }
   if (kind === 'room') {
     const b = state.index.buildings.find((x) => x.no === ent.korpus);
-    meta.push(`<a class="chip" href="#/b/${ent.korpus}" data-link>${ICON.home}Корпус ${ent.korpus}</a>`);
+    meta.push(`<a class="chip" href="/b/${ent.korpus}" data-link>${ICON.home}Корпус ${ent.korpus}</a>`);
     meta.push(`<span class="chip chip--ghost">${ent.storey} этаж</span>`);
     if (b) meta.push(`<span class="chip chip--ghost">${esc(b.address)}</span>`);
   }
@@ -425,7 +465,7 @@ function emptyState(nextDay) {
       <div class="empty__icon">${ICON.calendarEmpty}</div>
       <b>Занятий нет</b>
       <div>Можно выдохнуть — по расписанию на этот день пар не стоит.</div>
-      ${nextDay ? `<div style="margin-top:14px"><a class="btn" href="#/jump/${nextDay.date}" data-jump="${nextDay.date}">Ближайшие занятия — ${esc(fmtDay(nextDay.date))}</a></div>` : ''}
+      ${nextDay ? `<div class="sub" style="margin-top:10px">Ближайшие занятия — ${esc(fmtDay(nextDay.date))}</div>` : ''}
     </div>`;
 }
 
@@ -629,7 +669,7 @@ function renderRoomInfo(ent) {
 function notFound(msg) {
   view.innerHTML = `<div class="card empty"><div class="empty__icon">${ICON.info}</div><b>${esc(msg)}</b>
     <div>Попробуйте найти заново.</div>
-    <div style="margin-top:14px"><a class="btn btn--primary" href="#/" data-link>К поиску</a></div></div>`;
+    <div style="margin-top:14px"><a class="btn btn--primary" href="/" data-link>К поиску</a></div></div>`;
 }
 
 /* ---------------------------------------------------------------- факультет / корпус */
@@ -712,7 +752,7 @@ function screenBuildings() {
       <div style="margin-top:16px">
         ${buildings.map((b) => {
           const rooms = state.index.rooms.filter((r) => r.korpus === b.no).length;
-          return `<a class="card" href="#/b/${b.no}" data-link style="display:block">
+          return `<a class="card" href="/b/${b.no}" data-link style="display:block">
             <div style="display:flex;align-items:center;gap:12px">
               <div class="entity-head__badge">${b.no}</div>
               <div style="flex:1;min-width:0">
@@ -726,27 +766,161 @@ function screenBuildings() {
     </section>`;
 }
 
+
+/* ---------------------------------------------------------------- настройки */
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+});
+
+function fmtDateTime(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function screenSettings() {
+  setTabbarVisible(true);
+  state.route = { name: 'settings' };
+  markTab();
+  $('#refreshBtn').hidden = true;
+
+  const pref = themePref();
+  const favs = favList();
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const gen = state.index?.generated ? new Date(state.index.generated) : null;
+  const groupName = (id) => state.index?.groups.find((g) => g.id === String(id))?.name || 'Группа';
+
+  view.innerHTML = `
+    <section>
+      <h1 class="h1">Настройки</h1>
+
+      <div class="section-title">Оформление</div>
+      <div class="card">
+        <div class="settings-row"><b>Тема</b><span class="sub">${pref === 'system' ? 'как в системе' : pref === 'dark' ? 'тёмная' : 'светлая'}</span></div>
+        <div class="segmented segmented--static" role="group" aria-label="Тема">
+          ${[['system', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([k, l]) =>
+            `<button data-set-theme="${k}" aria-selected="${pref === k}">${l}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="section-title">Мои группы</div>
+      <div class="card card--pad0">
+        ${favs.length ? favs.map((f, i) => `
+          <div class="fav-row">
+            <a class="fav-row__name" href="${link('group', f.id)}" data-link>${esc(groupName(f.id))}</a>
+            <div class="fav-row__actions">
+              <button data-move="up" data-id="${esc(f.id)}" ${i === 0 ? 'disabled' : ''} aria-label="Выше">↑</button>
+              <button data-move="down" data-id="${esc(f.id)}" ${i === favs.length - 1 ? 'disabled' : ''} aria-label="Ниже">↓</button>
+              <button data-remove="${esc(f.id)}" aria-label="Убрать">✕</button>
+            </div>
+          </div>`).join('')
+        : `<div class="empty" style="padding:22px 16px"><div>Пока пусто. Откройте группу и нажмите «В избранное».</div></div>`}
+      </div>
+      <div class="chips" style="margin-top:10px">
+        <a class="chip chip--accent" href="/" data-link>${ICON.search}Найти группу</a>
+      </div>
+
+      <div class="section-title">Приложение</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          <div class="info-row">${ICON.pin}<div><small>Режим</small>${standalone ? 'установлено на устройство' : 'открыто в браузере'}</div></div>
+          <div class="info-row">${ICON.info}<div><small>Офлайн</small>открытые расписания и справочники доступны без сети</div></div>
+        </div>
+      </div>
+      ${!standalone ? `
+        <button class="btn btn--primary btn--wide" id="installBtn" style="margin-top:10px" ${installPrompt ? '' : 'hidden'}>
+          Установить приложение
+        </button>
+        <div class="sub" id="installHint" style="margin-top:8px" ${installPrompt ? 'hidden' : ''}>
+          На iPhone: «Поделиться» → «На экран Домой». В Chrome на Android — меню → «Установить приложение».
+        </div>` : ''}
+
+      <div class="section-title">Данные</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          <div class="info-row">${ICON.clock}<div><small>Справочники</small>${gen ? `собраны ${esc(fmtDateTime(gen))}` : 'ещё не загружены'}</div></div>
+        </div>
+      </div>
+      <div class="chips" style="margin-top:10px">
+        <button class="chip" id="refreshData">Обновить справочники</button>
+        <button class="chip" id="clearSchedules">Очистить кэш расписаний</button>
+      </div>
+
+      <div class="section-title">О приложении</div>
+      <div class="card card--pad0">
+        <div class="info-list" style="padding:4px 16px">
+          <div class="info-row">${ICON.external}<div><a href="https://github.com/iMironRU/osu-schedule" target="_blank" rel="noopener">Исходный код на GitHub</a></div></div>
+          <div class="info-row">${ICON.info}<div><small>Источник данных</small>www.osu.ru — официальное расписание ОГУ</div></div>
+          <div class="info-row">${ICON.user}<div><small>О проекте</small>неофициальное приложение, данные не изменяются</div></div>
+        </div>
+      </div>
+      <p class="sub" style="text-align:center;margin:18px 0 8px">Расписание вузов · версия 1.0</p>
+    </section>`;
+
+  view.querySelectorAll('[data-set-theme]').forEach((b) => b.addEventListener('click', () => {
+    setTheme(b.dataset.setTheme);
+    screenSettings();
+  }));
+
+  view.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
+    favToggle(b.dataset.remove);
+    screenSettings();
+    toast('Группа убрана из избранного');
+  }));
+
+  view.querySelectorAll('[data-move]').forEach((b) => b.addEventListener('click', () => {
+    const list = favList();
+    const i = list.findIndex((f) => String(f.id) === String(b.dataset.id));
+    const j = b.dataset.move === 'up' ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    favSave(list);
+    screenSettings();
+  }));
+
+  $('#installBtn')?.addEventListener('click', async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    installPrompt = null;
+    toast(outcome === 'accepted' ? 'Устанавливаем…' : 'Установка отменена');
+    screenSettings();
+  });
+
+  $('#refreshData')?.addEventListener('click', () => {
+    localStorage.removeItem('osu.index.v1');
+    toast('Обновляем справочники…');
+    setTimeout(() => location.reload(), 400);
+  });
+
+  $('#clearSchedules')?.addEventListener('click', () => {
+    clearCache();
+    toast('Кэш расписаний очищен');
+  });
+}
+
 /* ---------------------------------------------------------------- роутер */
 const KIND_BY_PREFIX = { g: 'group', t: 'teacher', r: 'room', f: 'faculty' };
 
 /** Подменяем адрес на человекочитаемый, не плодя записей в истории. */
 function canonicalize(kind, id) {
-  const want = `#/${PREFIX[kind]}/${encodeURI(slugFor(kind, id))}`;
-  if (location.hash !== want) history.replaceState(null, '', want);
+  const want = `/${PREFIX[kind]}/${encodeURI(slugFor(kind, id))}`;
+  if (location.pathname !== want) history.replaceState(null, '', want);
 }
 
 async function route() {
   if (!state.index) {
     return;   // ждём загрузку индекса
   }
-  const hash = location.hash.replace(/^#/, '') || '/';
-  const parts = hash.split('/').filter(Boolean);
+  const parts = decodeURIComponent(location.pathname).split('/').filter(Boolean);
   window.scrollTo({ top: 0 });
 
   if (!parts.length) return screenSearch();
   const [prefix, segment] = parts;
 
   if (prefix === 'buildings') return screenBuildings();
+  if (prefix === 'settings') return screenSettings();
   if (prefix === 'b') return screenBuilding(segment);
 
   const kind = KIND_BY_PREFIX[prefix];
@@ -771,7 +945,11 @@ async function route() {
 async function boot() {
   initTheme();
   favMigrate();
-  window.addEventListener('hashchange', route);
+  // старые ссылки с решёткой (#/g/17641) ведут на новый адрес
+  if (location.hash.startsWith('#/')) {
+    history.replaceState({}, '', location.hash.slice(1));
+  }
+  window.addEventListener('popstate', route);
   window.addEventListener('scroll', () => {
     $('#topbar').classList.toggle('is-scrolled', window.scrollY > 4);
   }, { passive: true });
@@ -782,14 +960,14 @@ async function boot() {
     e.preventDefault();
     const favs = favList();
     if (!favs.length) { toast('Добавьте группу в избранное — кнопка «В избранное» на экране группы'); return; }
-    if (favs.length > 1) { location.hash = '#/'; return; }
+    if (favs.length > 1) { navigate('/'); return; }
     const pinned = String(favs[0].id);
     if (state.route.name === 'entity' && state.route.kind === 'group' && state.route.id === pinned) {
       state.tab = 'today';
       renderTabContent();
       return;
     }
-    location.hash = `#/g/${pinned}`;
+    navigate(link('group', pinned));
     state.tab = 'today';
   });
 
@@ -820,7 +998,7 @@ async function boot() {
   const isLocal = ['localhost', '127.0.0.1', '0.0.0.0'].includes(location.hostname);
   const forceSW = new URLSearchParams(location.search).get('sw') === '1';
   if ('serviceWorker' in navigator && (!isLocal || forceSW)) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   window.addEventListener('online', () => toast('Снова онлайн'));
   window.addEventListener('offline', () => toast('Офлайн — показываем сохранённое'));

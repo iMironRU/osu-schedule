@@ -68,11 +68,7 @@ button { font: inherit; color: inherit; }
   position: sticky;
   top: 0;
   z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 0 10px;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: saturate(180%) blur(14px);
   -webkit-backdrop-filter: saturate(180%) blur(14px);
@@ -80,6 +76,17 @@ button { font: inherit; color: inherit; }
   transition: border-color .2s ease;
 }
 .topbar.is-scrolled { border-bottom-color: var(--line); }
+
+/* одна сетка: шапка, контент и меню выровнены по общему контейнеру */
+.topbar__inner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
 
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand__mark {
@@ -485,7 +492,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
   left: 0; right: 0; bottom: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: saturate(180%) blur(16px);
@@ -571,3 +578,88 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
   display: grid; place-items: center;
 }
 .fav-remove:hover { color: #ef4444; border-color: color-mix(in srgb, #ef4444 40%, var(--line)); }
+
+
+/* ---------------------------------------------------------- верхнее меню (десктоп) */
+.topnav {
+  display: none;
+  margin-left: auto;
+  align-items: center;
+  gap: 4px;
+}
+.topnav a {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.topnav a:hover { color: var(--text); background: var(--surface-2); }
+.topnav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+
+/* ---------------------------------------------------------- настройки */
+.settings-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.segmented--static {
+  position: static;
+  margin: 0;
+  max-width: 360px;
+  backdrop-filter: none;
+}
+.segmented--static button[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+.fav-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.fav-row:last-child { border-bottom: 0; }
+.fav-row__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 650;
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fav-row__actions { display: flex; gap: 4px; }
+.fav-row__actions button {
+  width: 30px; height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.fav-row__actions button:disabled { opacity: .35; cursor: default; }
+.fav-row__actions button:not(:disabled):hover { background: var(--surface-2); color: var(--text); }
+
+/* ---------------------------------------------------------- десктоп: своя сетка */
+@media (min-width: 1024px) {
+  body { padding-bottom: 32px; }
+  .tabbar { display: none; }
+  .topnav { display: flex; }
+  .topbar__inner { max-width: 1120px; padding: 0 24px; }
+  .view { max-width: 1120px; padding: 14px 24px 48px; }
+  .segmented { top: 64px; }
+  .week-grid { font-size: 12.5px; grid-template-columns: 66px repeat(6, minmax(0, 1fr)); }
+  .week-cell { min-height: 68px; }
+  .pair { grid-template-columns: 86px 1fr; }
+  .h1 { font-size: 30px; }
+  .entity-head h1 { font-size: 24px; }
+  /* текущий день в сетке — лёгкая подложка по колонке */
+  .week-grid__head--today { font-weight: 800; }
+}

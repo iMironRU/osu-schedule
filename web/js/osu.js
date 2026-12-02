@@ -41,7 +41,7 @@ const configuredProxy = (typeof window !== 'undefined' && window.OSU_CONFIG?.pro
 async function detectProxy() {
   if (proxyBase !== null) return proxyBase;
   const base = configuredProxy.replace(/\/$/, '');
-  const health = base ? `${base}/api/health` : 'api/health';
+  const health = base ? `${base}/api/health` : '/api/health';
   try {
     const r = await fetch(health, { cache: 'no-store' });
     proxyBase = r.ok ? base : false;
@@ -64,7 +64,7 @@ async function fetchRaw(kind, id) {
   const viaProxy = await detectProxy();
   const url = viaProxy === false
     ? `${OSU_ORIGIN}/pages/schedule/?${qs}`
-    : `${viaProxy}/api/schedule?${qs}`.replace(/^\/api/, 'api');
+    : `${viaProxy}/api/schedule?${qs}`;
   const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const buf = await res.arrayBuffer();
@@ -188,7 +188,7 @@ export async function getIndex() {
     const hit = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (hit && Array.isArray(hit.groups) && hit.groups.length) return hit;
   } catch { /* игнорируем битый кэш */ }
-  const res = await fetch('data/index.json', { cache: 'force-cache' });
+  const res = await fetch('/data/index.json', { cache: 'force-cache' });
   if (!res.ok) throw new Error(`index HTTP ${res.status}`);
   const data = await res.json();
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* нет места — работаем без кэша */ }

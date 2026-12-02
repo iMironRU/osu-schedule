@@ -5,7 +5,7 @@
      data/index.json            — network-first, фолбэк кэш
      расписания (osu.ru/api)    — network-first, фолбэк кэш (офлайн)
    ============================================================ */
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const SHELL = `osu-shell-${VERSION}`;
 const DATA = `osu-data-${VERSION}`;
 const RUNTIME = `osu-runtime-${VERSION}`;
@@ -48,6 +48,19 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+
+  // переход по адресу приложения (/g/..., /settings) без сети — отдаём оболочку
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        return await fetch(request);
+      } catch {
+        const cache = await caches.open(SHELL);
+        return (await cache.match('index.html')) || (await cache.match('./')) || Response.error();
+      }
+    })());
+    return;
+  }
 
   // расписания и справочник — сеть, при неудаче кэш
   if (isSchedule(url)) {

@@ -96,7 +96,14 @@ const server = http.createServer(async (req, res) => {
 
   let rel = decodeURIComponent(url.pathname);
   if (rel.endsWith('/')) rel += 'index.html';
-  const file = normalize(join(WEB, rel));
+  let file = normalize(join(WEB, rel));
+
+  // Адреса приложения без решётки (/g/26pi-b-rksicr, /settings, /r/3-306):
+  // файла нет — отдаём оболочку, маршрут разберёт клиент.
+  const isRoute = !extname(file);   // адреса приложения: /g/..., /settings, /r/3-306
+  if ((!file.startsWith(WEB) || !existsSync(file) || statSync(file).isDirectory()) && isRoute) {
+    file = join(WEB, 'index.html');
+  }
   if (!file.startsWith(WEB) || !existsSync(file) || statSync(file).isDirectory()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('404');
