@@ -12,6 +12,8 @@ const toastEl = $('#toast');
 
 const WEEKDAYS = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
 const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+const MONTHS_NOM = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+  'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const KIND_LABEL = {
   l: 'лекция', pr: 'практика', lb: 'лабораторная',
@@ -27,6 +29,8 @@ const state = {
   route: { name: 'search' },
   tab: 'today',
   weekOffset: 0,
+  termPast: false,      // показывать в семестре прошедшие дни
+  cleanup: null,        // снятие обработчиков предыдущего экрана
   data: null,          // расписание текущей сущности
   loading: false,
 };
@@ -453,14 +457,9 @@ function lessonCard(kind, item, opts = {}) {
     </div>`;
 }
 
-function dayBlock(day, { compact = false } = {}) {
-  const rel = relLabel(day.date);
+function pairsHtml(day) {
   const kind = state.route.kind;
   return `
-    <div class="day-label">
-      <h2>${esc(compact ? WEEKDAYS_SHORT[parseYmd(day.date).getDay()] : fmtDay(day.date))}</h2>
-      <span>${rel || ''}${rel ? ' · ' : ''}${day.pairs.length} ${plural(day.pairs.length, 'пара', 'пары', 'пар')}</span>
-    </div>
     <div class="pairs">
       ${day.pairs.map((p) => `
         <div class="pair">
@@ -478,6 +477,16 @@ function dayBlock(day, { compact = false } = {}) {
     </div>`;
 }
 
+function dayBlock(day, { compact = false } = {}) {
+  const rel = relLabel(day.date);
+  return `
+    <div class="day-label" data-date="${day.date}">
+      <h2>${esc(compact ? WEEKDAYS_SHORT[parseYmd(day.date).getDay()] : fmtDay(day.date))}</h2>
+      <span>${rel || ''}${rel ? ' · ' : ''}${day.pairs.length} ${plural(day.pairs.length, 'пара', 'пары', 'пар')}</span>
+    </div>
+    ${pairsHtml(day)}`;
+}
+
 function emptyState(nextDay) {
   return `
     <div class="card empty">
@@ -491,6 +500,7 @@ function emptyState(nextDay) {
 function renderTabContent() {
   const host = $('#tabContent');
   if (!host) return;
+  if (state.cleanup) { state.cleanup(); state.cleanup = null; }
   const data = state.data;
   const kind = state.route.kind;
 
@@ -515,6 +525,15 @@ function renderTabContent() {
           <b>Сегодня занятий нет</b>
           <div>${prev ? 'Ближайший учебный день со парами — ниже.' : ''}</div>
         </div>` + dayBlock(next);
+    } else if (!next && withPairs.length) {
+      const lastDate = withPairs[withPairs.length - 1].date;
+      html = `
+        <div class="card end-note">
+          <div class="empty__icon">${ICON.calendarEmpty}</div>
+          <b>Дальше расписания пока нет</b>
+          <div>На сайте ОГУ занятия опубликованы по ${esc(fmtDay(lastDate, { withWeekday: false }))} — сегодня и позже пар ещё нет.</div>
+          <div class="sub" style="margin-top:6px">Расписание подтянется само, когда появится.</div>
+        </div>`;
     } else {
       html = emptyState(withPairs[0]);
     }
@@ -529,6 +548,17 @@ function renderTabContent() {
       const date = ymd(addDays(base, i));
       const day = days.find((d) => d.date === date) || { date, pairs: [] };
       week.push(day);
+    }
+    const lastDate = withPairs.length ? withPairs[withPairs.length - 1].date : '';
+    const weekHasData = week.some((d) => d.pairs.length);
+    if (!weekHasData && lastDate && ymd(base) > lastDate) {
+      host.innerHTML = `
+        <div class="card end-note">
+          <div class="empty__icon">${ICON.calendarEmpty}</div>
+          <b>Дальше расписания пока нет</b>
+          <div>На сайте ОГУ занятия опубликованы по ${esc(fmtDay(lastDate, { withWeekday: false }))} — эта неделя уже за пределами.</div>
+        </div>`;
+      return;
     }
     const isCurrentWeek = state.weekOffset === 0;
     const rangeEnd = addDays(base, 5);
@@ -582,9 +612,138 @@ function renderTabContent() {
     return;
   }
 
-  // семестр
+  // семестр: месяцы + навигация по ним, прошедшие дни по умолчанию скрыты
   if (!withPairs.length) { host.innerHTML = emptyState(null); return; }
-  host.innerHTML = withPairs.map((d) => dayBlock(d)).join('');
+
+  const todayIso = ymd(today());
+  const upcoming = withPairs.filter((d) => d.date >= todayIso);
+  const shown = state.termPast ? withPairs : (upcoming.length ? upcoming : withPairs);
+  const hiddenCount = withPairs.length - shown.length;
+
+  const months = [];
+  for (const d of shown) {
+    const key = d.date.slice(0, 7);
+    if (!months.length || months[months.length - 1].key !== key) {
+      const md = parseYmd(d.date);
+      months.push({ key, label: `${MONTHS_NOM[md.getMonth()]} ${md.getFullYear()}`, days: [] });
+    }
+    months[months.length - 1].days.push(d);
+  }
+
+  if (!months.length) { host.innerHTML = emptyState(null); return; }
+
+  const lastDay = withPairs[withPairs.length - 1];
+  const endNote = `
+    <div class="card end-note">
+      <div class="empty__icon">${ICON.calendarEmpty}</div>
+      <b>Дальше расписания пока нет</b>
+      <div>На сайте ОГУ занятия опубликованы по ${esc(fmtDay(lastDay.date, { withWeekday: false }))}.</div>
+      <div class="sub" style="margin-top:6px">Когда появится продолжение — подтянется само, обновлять ничего не нужно.</div>
+    </div>`;
+
+  const bar = months.length > 1 ? `
+    <div class="monthbar" id="monthbar">
+      ${months.map((m) => `<button class="month-chip" data-month="${m.key}">${esc(m.label.split(' ')[0])}</button>`).join('')}
+      ${todayIso ? '<button class="month-chip month-chip--today" data-month="today">сегодня</button>' : ''}
+    </div>` : '';
+
+  const todaysIso = ymd(today());
+  const dayRow = (d, i) => {
+    const rel = relLabel(d.date);
+    const names = [...new Set(d.pairs.flatMap((p) => p.items.map((x) => x.name)))];
+    const short = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+    const first = d.pairs[0]?.time.split('–')[0] || '';
+    const last = d.pairs[d.pairs.length - 1]?.time.split('–')[1] || '';
+    return `
+      <details class="term-day${d.date === todaysIso ? ' term-day--today' : (d.date < todaysIso ? ' term-day--past' : '')}" data-di="${i}">
+        <summary>
+          <span class="term-day__date">${esc(WEEKDAYS_SHORT[parseYmd(d.date).getDay()])}, ${esc(fmtDay(d.date, { withWeekday: false }))}${rel ? ` <em>${esc(rel)}</em>` : ''}</span>
+          <span class="term-day__meta">${d.pairs.length} ${plural(d.pairs.length, 'пара', 'пары', 'пар')} · ${first}–${last}</span>
+          <span class="term-day__list">${esc(short)}</span>
+        </summary>
+        <div class="term-day__body"></div>
+      </details>`;
+  };
+
+  let dayIndex = -1;
+  const body = months.map((m) => `
+    <div class="month-head" id="m-${m.key}" data-month="${m.key}">${esc(m.label)}</div>
+    ${m.days.map((d) => { dayIndex++; return dayRow(d, dayIndex); }).join('')}`).join('');
+
+  const toggle = `
+    <div class="chips" style="margin:2px 0 12px">
+      <button class="chip${state.termPast ? ' chip--accent' : ''}" id="pastToggle">
+        ${state.termPast ? 'Скрыть прошедшие' : `Показать прошедшие${hiddenCount ? ` (${hiddenCount})` : ''}`}
+      </button>
+    </div>`;
+
+  host.innerHTML = bar + toggle + body + endNote;
+
+  // содержимое дня собирается при раскрытии — список остаётся лёгким
+  for (const el of host.querySelectorAll('.term-day')) {
+    el.addEventListener('toggle', () => {
+      if (!el.open) return;
+      const bodyEl = el.querySelector('.term-day__body');
+      if (bodyEl.dataset.done) return;
+      bodyEl.innerHTML = pairsHtml(shown[Number(el.dataset.di)]);
+      bodyEl.dataset.done = '1';
+    });
+  }
+
+  $('#pastToggle')?.addEventListener('click', () => {
+    state.termPast = !state.termPast;
+    renderTabContent();
+  });
+
+  if (!bar) return;
+
+  const chips = [...host.querySelectorAll('.month-chip')];
+  const heads = [...host.querySelectorAll('.month-head')];
+  const barEl = $('#monthbar');
+  const offset = () => (window.matchMedia('(min-width: 1024px)').matches ? 158 : 150);
+
+  const setActive = (key) => {
+    for (const c of chips) c.setAttribute('aria-current', String(c.dataset.month === key));
+    const active = chips.find((c) => c.dataset.month === key);
+    if (active && barEl) {
+      const r = active.getBoundingClientRect();
+      const br = barEl.getBoundingClientRect();
+      if (r.left < br.left || r.right > br.right) {
+        barEl.scrollLeft += r.left - br.left - 12;
+      }
+    }
+  };
+
+  const jump = (key) => {
+    if (key === 'today') {
+      const d = shown.find((x) => x.date >= todayIso) || shown[0];
+      const el = host.querySelector(`.day-label[data-date="${d.date}"]`) || host.querySelector('.day-label');
+      // плавность — через CSS scroll-behavior, здесь просто точная позиция
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset() });
+      setActive(d.date.slice(0, 7));
+      return;
+    }
+    const head = host.querySelector(`#m-${key}`);
+    if (head) {
+      window.scrollTo({ top: head.getBoundingClientRect().top + window.scrollY - offset() });
+      setActive(key);
+    }
+  };
+
+  for (const c of chips) c.addEventListener('click', () => jump(c.dataset.month));
+
+  let lastKey = null;
+  const onScroll = () => {
+    const y = window.scrollY + offset() + 8;
+    let current = heads[0]?.dataset.month;
+    for (const h of heads) {
+      if (h.offsetTop <= y) current = h.dataset.month;
+    }
+    if (current && current !== lastKey) { lastKey = current; setActive(current); }
+  };
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+  state.cleanup = () => window.removeEventListener('scroll', onScroll);
 }
 
 function screenEntity(kind, id) {
