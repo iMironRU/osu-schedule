@@ -1,0 +1,30 @@
+# Запуск готового образа из ghcr.io (собирается на GitHub Actions, не локально).
+#
+#   docker compose up -d
+#   docker compose logs -f
+#
+# osu-state хранит VAPID-ключи и подписки на уведомления: удаление тома = все
+# подписчики отваливаются и включают уведомления заново.
+
+services:
+  osu-schedule:
+    image: ghcr.io/imironru/osu-schedule:latest
+    container_name: osu-schedule
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # контакт для push-сервисов (по RFC 8292 обязателен mailto: или https:)
+      VAPID_SUBJECT: mailto:post@mail.osu.ru
+    volumes:
+      - osu-state:/app/state   # VAPID-ключи и подписки
+      - osu-cache:/app/.cache  # кэш ответов osu.ru
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  osu-state:
+  osu-cache:

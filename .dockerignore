@@ -1,0 +1,14 @@
+.git
+.github
+recon
+node_modules
+state
+.cache
+.build
+proxy
+deploy
+*.md
+!README.md
+.gitignore
+.DS_Store
+npm-debug.log*

@@ -1,0 +1,92 @@
+# Сборка и публикация образа в GitHub Container Registry.
+#
+# Образ — самодостаточный: статика PWA + прокси к osu.ru + push-рассылка,
+# справочники запечены на момент сборки. Состояние (VAPID-ключи, подписки)
+# живёт в томе /app/state и в образ не попадает.
+#
+# Теги: sha-<короткий хеш> для каждого коммита, latest для main, vX.Y.Z для тегов.
+# Платформы: linux/amd64 (серверы) и linux/arm64 (Mac на Apple Silicon, ARM-VPS).
+
+name: docker
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  schedule:
+    - cron: '30 2 * * *'   # 07:30 Оренбург — после ночной пересборки справочников
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # версию пишем прямо в образ: приложение показывает её в настройках
+      - name: build.json (коммит и дата сборки)
+        run: |
+          node -e '
+            const fs = require("fs");
+            const commit = process.env.GITHUB_SHA.slice(0, 7);
+            const branch = (process.env.GITHUB_REF_NAME || "").replace(/^v/, "");
+            const date = new Date().toISOString();
+            fs.writeFileSync("web/build.json", JSON.stringify({ commit, branch, date, source: "ghcr" }) + "\n");
+            console.log("build.json:", commit, branch);
+          '
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Вход в ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Теги и метки
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=sha,format=short,prefix=sha-
+            type=semver,pattern={{version}}
+            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+          labels: |
+            org.opencontainers.image.title=Расписание ОГУ
+            org.opencontainers.image.description=PWA расписания ОГУ: поиск по группе, преподавателю и аудитории; уведомления на завтра
+            org.opencontainers.image.url=https://osu.schedule.imiron.ru
+            org.opencontainers.image.licenses=MIT
+
+      - name: Сборка и публикация
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: false
+
+      - name: Образ доступен без авторизации
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --method PATCH "/user/packages/container/osu-schedule/visibility" \
+            -f visibility=public >/dev/null && echo 'пакет публичный' || echo 'видимость не изменилась (публичный пакет уже или нет прав)'
