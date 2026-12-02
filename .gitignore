@@ -7,3 +7,5 @@ recon/
 web/build.json
 state/
 node_modules/
+announce/*.wav
+announce/*.mp4

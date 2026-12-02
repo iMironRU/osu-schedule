@@ -36,6 +36,12 @@
   }
   .slide + .slide { margin-top: 0; }
 
+  .logo-top {
+    position: absolute; top: 84px; right: 88px;
+    width: 230px; height: auto; opacity: .95;
+  }
+  .sq .logo-top { top: 64px; right: 74px; width: 200px; }
+
   .kicker {
     display: inline-flex; align-items: center; gap: 14px;
     font-size: 30px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
@@ -141,9 +147,67 @@
   }
   .hw b { color: #c7cbff; font-size: 25px; display: block; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 10px; }
 
+  .kinds { padding: 18px; display: grid; gap: 4px; }
+  .kindrow {
+    display: flex; align-items: center; gap: 20px;
+    padding: 22px 22px; border-radius: 18px;
+    font-size: 32px; background: #10192c;
+  }
+  .kindrow b { font-variant-numeric: tabular-nums; color: #dfe6f4; font-weight: 700; min-width: 118px; }
+  .kindrow .kname { color: #eef2fa; font-weight: 650; }
+  .kindrow em {
+    margin-left: auto; font-style: normal; font-weight: 700; font-size: 27px;
+    padding: 7px 16px; border-radius: 999px; white-space: nowrap;
+  }
+  .kindrow .kdot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+  .kindrow--l .kdot { background: var(--green); }
+  .kindrow--pr .kdot { background: var(--amber); }
+  .kindrow--lb .kdot { background: var(--red); }
+  .kindrow--credit .kdot { background: #60a5fa; }
+  .kindrow--exam .kdot { background: #a78bfa; }
+  .kindrow--l em { background: #34d3991f; color: #86efac; }
+  .kindrow--pr em { background: #fbbf241f; color: #fde68a; }
+  .kindrow--lb em { background: #f871711f; color: #fca5a5; }
+  .kindrow--credit em { background: #60a5fa1f; color: #bfdbfe; }
+  .kindrow--exam em { background: #a78bfa1f; color: #ddd6fe; }
+
   .qr { display: flex; gap: 40px; align-items: center; margin-top: 56px; }
   .qr img { width: 300px; height: 300px; border-radius: 24px; background: #fff; padding: 14px; }
   .qr .qrtext b { font-size: 38px; display: block; }
+  /* ---------- квадратный вариант 1080×1080 ---------- */
+  .sq .slide {
+    width: 1080px; height: 1080px;
+    padding: 70px 74px 58px;
+  }
+  .sq h1 { font-size: 84px; margin-top: 24px; }
+  .sq h1.small { font-size: 72px; }
+  .sq .lede { font-size: 32px; margin-top: 22px; max-width: 860px; }
+  .sq .kicker { font-size: 26px; }
+  .sq .chips { margin-top: 24px; gap: 12px; }
+  .sq .chips span { font-size: 25px; padding: 10px 18px; }
+  .sq .mock { margin-top: 28px; padding: 26px; }
+  .sq .searchbar { font-size: 32px; padding: 18px 22px; }
+  .sq .sug { font-size: 30px; padding: 18px 20px; }
+  .sq .lesson { padding: 20px 22px 20px 34px; margin-top: 14px; }
+  .sq .lesson b { font-size: 31px; }
+  .sq .lesson .pill { font-size: 23px; }
+  .sq .lesson .meta, .sq .lesson .nextline { font-size: 24px; }
+  .sq .kindrow { font-size: 29px; padding: 17px 18px; gap: 16px; }
+  .sq .kindrow b { min-width: 106px; }
+  .sq .kindrow em { font-size: 24px; padding: 6px 14px; }
+  .sq .pillink { font-size: 27px; padding: 12px 18px; }
+  .sq .pushmock { margin-top: 28px; padding: 24px; }
+  .sq .pushmock b { font-size: 27px; }
+  .sq .pushmock p { font-size: 25px; }
+  .sq .hw { font-size: 26px; padding: 20px 22px; margin-top: 18px; }
+  .sq .qr { margin-top: 34px; gap: 32px; }
+  .sq .qr img { width: 250px; height: 250px; }
+  .sq .qr .qrtext b { font-size: 33px; }
+  .sq .qr .qrtext span { font-size: 25px; }
+  .sq .footer .url { font-size: 30px; }
+  .sq .footer .url small { font-size: 22px; }
+  .sq .footer .next { font-size: 24px; }
+
   .qr .qrtext span { font-size: 28px; color: var(--muted); display: block; margin-top: 12px; line-height: 1.4; }
 </style>
 </head>
@@ -151,6 +215,7 @@
 
 <!-- 1. Обложка -->
 <section class="slide">
+  <img class="logo-top" src="img/osu.png" alt="ОГУ" width="470" height="135">
   <span class="kicker"><span class="dot"></span> расписание ОГУ</span>
   <h1>Расписание<br><span class="accent">без мучений</span></h1>
   <p class="lede">Поиск по группе, преподавателю и аудитории. Без&nbsp;выбора факультета, потока и&nbsp;курса.</p>
@@ -194,29 +259,44 @@
   </div>
 </section>
 
-<!-- 3. Цвета и следующая пара -->
+<!-- 3. Цветовое деление видов занятий -->
 <section class="slide">
   <span class="kicker"><span class="dot"></span> расписание</span>
-  <h1 class="small">Цвета как<br>в бумажном</h1>
-  <p class="lede">Лекция — зелёная, практика — жёлтая, лабораторная — красная. Под парой видно, когда предмет будет в следующий раз.</p>
-  <div class="mock">
-    <div class="lesson lesson--l">
-      <b>Информатика</b>
-      <span class="pill">лекция</span>
-      <div class="meta">08:00–09:30 · 1-403 · Гришина Л.С.</div>
-      <div class="nextline">следующая: пн, 7 дек · 11:20 · 3-305а</div>
+  <h1 class="small">Цвет =<br><span class="accent">тип занятия</span></h1>
+  <p class="lede">Как в бумажном расписании: лекция — зелёная, практика — жёлтая, лабораторная — красная, зачёт — синий, экзамен — фиолетовый. Цвет ускоряет чтение, тип всегда подписан словом.</p>
+  <div class="mock kinds">
+    <div class="kindrow kindrow--l">
+      <span class="kdot"></span>
+      <b>08:00</b>
+      <span class="kname">Информатика</span>
+      <em>лекция</em>
     </div>
-    <div class="lesson lesson--pr">
-      <b>Математика</b>
-      <span class="pill">практика</span>
-      <div class="meta">09:40–11:10 · 1-421 · Харитонова С.В.</div>
+    <div class="kindrow kindrow--pr">
+      <span class="kdot"></span>
+      <b>09:40</b>
+      <span class="kname">Математика</span>
+      <em>практика</em>
     </div>
-    <div class="lesson lesson--lb">
-      <b>Основы программирования</b>
-      <span class="pill">лабораторная</span>
-      <div class="meta">11:20–12:50 · 3-306 · Тагирова Л.Ф.</div>
+    <div class="kindrow kindrow--lb">
+      <span class="kdot"></span>
+      <b>11:20</b>
+      <span class="kname">Основы программирования</span>
+      <em>лабораторная</em>
+    </div>
+    <div class="kindrow kindrow--credit">
+      <span class="kdot"></span>
+      <b>13:20</b>
+      <span class="kname">Зачёт по информатике</span>
+      <em>зачёт</em>
+    </div>
+    <div class="kindrow kindrow--exam">
+      <span class="kdot"></span>
+      <b>15:00</b>
+      <span class="kname">Экзамен по математике</span>
+      <em>экзамен</em>
     </div>
   </div>
+  <p class="lede" style="font-size:32px;margin-top:26px">Нужное находится в списке за секунду — дальше читаешь только то, что важно.</p>
   <div class="footer">
     <span class="url">неделя · семестр · день<small>и прошлые недели тоже можно смотреть</small></span>
     <span class="next">3 / 6 →</span>
@@ -272,6 +352,7 @@
 
 <!-- 6. Финал -->
 <section class="slide">
+  <img class="logo-top" src="img/osu.png" alt="ОГУ" width="470" height="135">
   <span class="kicker"><span class="dot"></span> готово</span>
   <h1>Открывай<br><span class="accent">с телефона</span></h1>
   <p class="lede">Добавь на главный экран — будет как обычное приложение: иконка, полный экран, работа без интернета.</p>
@@ -292,5 +373,9 @@
   </div>
 </section>
 
+<script>
+  // ?square — квадратные 1080×1080 для сторис и аватара
+  if (location.search.includes('square')) document.documentElement.classList.add('sq');
+</script>
 </body>
 </html>

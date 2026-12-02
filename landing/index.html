@@ -110,8 +110,21 @@
     border-radius: 20px; padding: 22px;
   }
   .uni__top { display: flex; align-items: flex-start; gap: 12px; }
+  .uni__logo {
+    flex: none; width: 104px; height: 60px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 14px; padding: 8px;
+    background: #ffffff0d; border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  /* фиксированные лимиты в пикселях: проценты внутри грида/флекса не ограничивали высоту
+     и логотип вылезал за плашку */
+  .uni__logo img { max-width: 88px; max-height: 44px; width: auto; height: auto; object-fit: contain; display: block; }
+  /* тёмные логотипы читаются только на светлой плашке */
+  .uni__logo--light { background: #fff; border-color: #fff; }
+
   .uni__mark {
-    width: 42px; height: 42px; flex: none; border-radius: 12px;
+    width: 104px; height: 60px; flex: none; border-radius: 14px;
     display: grid; place-items: center; font-weight: 800; font-size: 15px;
     background: #6366f11f; color: var(--accent-2); border: 1px solid #6366f140;
   }
@@ -204,7 +217,7 @@
       <div class="grid grid--2">
         <article class="uni">
           <div class="uni__top">
-            <span class="uni__mark">ОГУ</span>
+            <span class="uni__logo"><img src="img/osu.png" alt="Оренбургский государственный университет" width="470" height="135"></span>
             <div>
               <h3>Оренбургский государственный университет</h3>
               <p>osu.ru · расписание занятий, зачётов и экзаменов</p>
@@ -224,7 +237,7 @@
 
         <article class="uni" style="justify-content:flex-start">
           <div class="uni__top">
-            <span class="uni__mark">?</span>
+            <span class="uni__mark" aria-hidden="true">?</span>
             <div>
               <h3>Ваш вуз</h3>
               <p>подключение нового источника — это работа с сайтом вуза, а не с людьми</p>
@@ -251,7 +264,7 @@
       <div class="grid grid--2">
         <article class="uni">
           <div class="uni__top">
-            <span class="uni__mark">УЦ</span>
+            <span class="uni__logo uni__logo--light"><img src="img/uc.png" alt="Университетский колледж ОГУ" width="700" height="159"></span>
             <div>
               <h3>Учебный центр ОГУ</h3>
               <p>uc.osu.ru · расписание в XLSX, сайт доступен только из России</p>
@@ -267,7 +280,7 @@
 
         <article class="uni">
           <div class="uni__top">
-            <span class="uni__mark">ОК</span>
+            <span class="uni__logo uni__logo--light"><img src="img/oksei.png" alt="ОКСЭИ" width="460" height="291"></span>
             <div>
               <h3>ОКСЭИ</h3>
               <p>oksei.ru · расписание одним файлом на неделю</p>
@@ -361,7 +374,7 @@
 
 <footer>
   <div class="wrap">
-    <span>© 2026 imiron.ru · проект неофициальный, данные — с сайтов вузов</span>
+    <span>© 2026 imiron.ru · проект неофициальный, данные и логотипы — с сайтов образовательных организаций</span>
     <a href="https://github.com/iMironRU/osu-schedule">Исходный код</a>
     <a href="https://imiron.ru">imiron.ru</a>
     <span class="made">Сделал imiron.ru</span>
