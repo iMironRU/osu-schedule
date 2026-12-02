@@ -551,3 +551,23 @@ h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------- избранное */
+.fav-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 10px 14px;
+}
+.fav-remove {
+  flex: none;
+  width: 30px; height: 30px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  display: grid; place-items: center;
+}
+.fav-remove:hover { color: #ef4444; border-color: color-mix(in srgb, #ef4444 40%, var(--line)); }

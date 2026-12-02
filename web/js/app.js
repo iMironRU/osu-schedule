@@ -76,6 +76,45 @@ function mondayOf(d) {
   return x;
 }
 
+/* ---------------------------------------------------------------- избранное
+   Список групп (сколько угодно). Первая в списке — «основная»:
+   её открывает кнопка в нижнем меню. */
+const FAV_KEY = 'osu.favorites';
+
+function favList() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(FAV_KEY) || '[]');
+    if (Array.isArray(raw)) return raw.filter((f) => f && f.id);
+  } catch { /* битые данные — начинаем с пустого */ }
+  return [];
+}
+
+function favSave(list) {
+  localStorage.setItem(FAV_KEY, JSON.stringify(list));
+  if (list.length) localStorage.setItem('osu.pinnedGroup', String(list[0].id));
+  else localStorage.removeItem('osu.pinnedGroup');
+}
+
+function favHas(id) {
+  return favList().some((f) => String(f.id) === String(id));
+}
+
+function favToggle(id, name) {
+  const list = favList();
+  const i = list.findIndex((f) => String(f.id) === String(id));
+  if (i >= 0) list.splice(i, 1);
+  else list.push({ id: String(id), name: name || '' });
+  favSave(list);
+  return i < 0;
+}
+
+/** старый формат хранил одну группу — переносим её в избранное */
+function favMigrate() {
+  if (localStorage.getItem(FAV_KEY)) return;
+  const legacy = localStorage.getItem('osu.pinnedGroup');
+  if (legacy) favSave([{ id: legacy, name: '' }]);
+}
+
 let toastTimer;
 function toast(text) {
   toastEl.textContent = text;
@@ -138,8 +177,7 @@ function screenSearch() {
   $('#refreshBtn').hidden = true;
   state.data = null;
 
-  const pinnedId = localStorage.getItem('osu.pinnedGroup');
-  const pinned = pinnedId && state.index ? state.index.groups.find((g) => g.id === pinnedId) : null;
+  const favs = favList();
 
   view.innerHTML = `
     <section>
@@ -155,15 +193,21 @@ function screenSearch() {
         </div>
       </div>
 
-      ${pinned ? `
-        <div class="card" style="display:flex;align-items:center;gap:12px">
-          <div class="entity-head__badge">${ICON.group}</div>
-          <div style="flex:1;min-width:0">
-            <div style="font-weight:700">${esc(pinned.name)}</div>
-            <div class="sub" style="margin-top:2px">Моя группа · ${esc(pinned.course || '')}</div>
-          </div>
-          <a class="btn" href="${link('group', pinned.id)}" data-link>Открыть</a>
-        </div>` : ''}
+      ${favs.length ? `
+        <div class="section-title">Мои группы</div>
+        ${favs.map((f, i) => {
+          const g = state.index ? state.index.groups.find((x) => x.id === String(f.id)) : null;
+          return `<div class="card fav-card">
+            <a href="${link('group', f.id)}" data-link style="display:flex;align-items:center;gap:12px;flex:1;min-width:0">
+              <div class="entity-head__badge">${i === 0 ? ICON.pin : ICON.group}</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700">${esc(g?.name || f.name || 'Группа')}</div>
+                <div class="sub" style="margin-top:2px" data-sum="${esc(f.id)}">считаем…</div>
+              </div>
+            </a>
+            <button class="fav-remove" data-remove="${esc(f.id)}" aria-label="Убрать из избранного">✕</button>
+          </div>`;
+        }).join('')}` : ''}
 
       <div class="chips" style="margin-top:4px">
         ${state.index ? state.index.faculties.slice(0, 6).map((f) =>
@@ -238,8 +282,46 @@ function screenSearch() {
   }, { once: true });
 
   view.querySelectorAll('[data-fac]').forEach((b) => b.addEventListener('click', () => {
-    location.hash = `#/f/${b.dataset.fac}`;
+    const fac = state.index.faculties.find((x) => x.id === b.dataset.fac);
+    location.hash = link('faculty', fac ? fac.id : b.dataset.fac).slice(1);
   }));
+
+  // убрать группу из избранного
+  view.querySelectorAll('[data-remove]').forEach((btn) => btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const id = btn.dataset.remove;
+    const rec = favList().find((f) => String(f.id) === String(id));
+    favToggle(id, rec?.name);
+    toast('Группа убрана из избранного');
+    screenSearch();
+  }));
+
+  // сводка «что сегодня» по каждой избранной группе
+  if (favs.length) {
+    (async () => {
+      for (const f of favs) {
+        const host = view.querySelector(`[data-sum="${f.id}"]`);
+        if (!host) continue;
+        try {
+          const data = await getSchedule('group', f.id);
+          const todayIso = ymd(today());
+          const day = data.days.find((d) => d.date === todayIso);
+          const pairs = day?.pairs || [];
+          if (pairs.length) {
+            host.textContent = `Сегодня ${pairs.length} ${plural(pairs.length, 'пара', 'пары', 'пар')} · с ${pairs[0].time.split('–')[0]}`;
+          } else {
+            const next = data.days.find((d) => d.date > todayIso && d.pairs.length);
+            host.textContent = next
+              ? `Сегодня занятий нет · ближайшие ${fmtDay(next.date, { withWeekday: false })}`
+              : 'Сегодня занятий нет';
+          }
+        } catch {
+          host.textContent = 'нет данных — откройте группу';
+        }
+      }
+    })();
+  }
 
   // автоподсказка при открытии, если пришли с «/» после ввода
   setTimeout(() => input.focus({ preventScroll: true }), 60);
@@ -248,14 +330,14 @@ function screenSearch() {
 /* ---------------------------------------------------------------- экран сущности */
 function entityHeader(kind, ent) {
   const badge = kind === 'group' ? ICON.group : kind === 'teacher' ? ICON.teacher : ICON.room;
-  const isPinned = kind === 'group' && localStorage.getItem('osu.pinnedGroup') === ent.id;
+  const isPinned = kind === 'group' && favHas(ent.id);
   const meta = [];
 
   if (kind === 'group') {
     const fac = state.index.faculties.find((f) => f.id === ent.facultId);
     if (fac) meta.push(`<a class="chip" href="${link('faculty', fac.id)}" data-link>${esc(fac.short || fac.name)}</a>`);
     if (ent.course) meta.push(`<span class="chip chip--ghost">${esc(ent.course)}</span>`);
-    meta.push(`<button class="chip${isPinned ? ' chip--accent' : ''}" id="pinBtn">${ICON.pin}${isPinned ? 'Моя группа' : 'Сделать моей'}</button>`);
+    meta.push(`<button class="chip${isPinned ? ' chip--accent' : ''}" id="pinBtn">${ICON.pin}${isPinned ? 'В избранном' : 'В избранное'}</button>`);
   }
   if (kind === 'teacher') {
     const k = state.index.kafedras.find((x) => x.id === ent.kafedraId);
@@ -498,11 +580,9 @@ function screenEntity(kind, id) {
   });
 
   $('#pinBtn')?.addEventListener('click', () => {
-    const cur = localStorage.getItem('osu.pinnedGroup');
-    if (cur === ent.id) localStorage.removeItem('osu.pinnedGroup');
-    else localStorage.setItem('osu.pinnedGroup', ent.id);
+    const added = favToggle(ent.id, ent.title);
     screenEntity('group', ent.id);
-    toast(cur === ent.id ? 'Группа откреплена' : 'Группа сохранена');
+    toast(added ? 'Добавлено в избранное' : 'Убрано из избранного');
   });
 
   view.querySelectorAll('[data-t]').forEach((b) => b.addEventListener('click', () => {
@@ -690,6 +770,7 @@ async function route() {
 /* ---------------------------------------------------------------- запуск */
 async function boot() {
   initTheme();
+  favMigrate();
   window.addEventListener('hashchange', route);
   window.addEventListener('scroll', () => {
     $('#topbar').classList.toggle('is-scrolled', window.scrollY > 4);
@@ -699,8 +780,10 @@ async function boot() {
     const a = e.target.closest('[data-nav]');
     if (!a) return;
     e.preventDefault();
-    const pinned = localStorage.getItem('osu.pinnedGroup');
-    if (!pinned) { toast('Сначала откройте свою группу и нажмите «Моя группа»'); return; }
+    const favs = favList();
+    if (!favs.length) { toast('Добавьте группу в избранное — кнопка «В избранное» на экране группы'); return; }
+    if (favs.length > 1) { location.hash = '#/'; return; }
+    const pinned = String(favs[0].id);
     if (state.route.name === 'entity' && state.route.kind === 'group' && state.route.id === pinned) {
       state.tab = 'today';
       renderTabContent();
