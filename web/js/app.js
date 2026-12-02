@@ -228,6 +228,10 @@ const ICON = {
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>',
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2M5.6 5.6 7 7m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4 7 17m10-10 1.4-1.4"/></svg>',
   external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M14 5h5v5"/><path d="M19 5l-7.5 7.5"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v15H7.5A2.5 2.5 0 0 0 5 20.5V5.5Z"/><path d="M5 20.5A2.5 2.5 0 0 1 7.5 18H19v3H7.5A2.5 2.5 0 0 1 5 20.5Z"/></svg>',
   calendarEmpty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 11h18M9 16h6"/></svg>',
 };
 
@@ -307,6 +311,7 @@ function setTabbarVisible(visible) { tabbar.hidden = !visible; }
 function markTab() {
   const r = state.route;
   const active = r.name === 'search' ? 'search'
+    : r.name === 'homework' ? 'hw'
     : r.name === 'buildings' ? 'buildings'
     : r.name === 'settings' ? 'settings'
     : r.name === 'entity' && r.kind === 'group' ? 'my' : '';
@@ -484,20 +489,21 @@ function entityHeader(kind, ent) {
     const fac = state.index.faculties.find((f) => f.id === ent.facultId);
     if (fac) meta.push(`<a class="chip" href="${link('faculty', fac.id)}" data-link>${esc(fac.short || fac.name)}</a>`);
     if (ent.course) meta.push(`<span class="chip chip--ghost">${esc(ent.course)}</span>`);
-    meta.push(`<button class="chip${isPinned ? ' chip--accent' : ''}" id="pinBtn">${ICON.pin}${isPinned ? 'В избранном' : 'В избранное'}</button>`);
+    // короткая подпись: длинная «В избранное» выталкивала чипы во вторую строку
+    meta.push(`<button class="chip${isPinned ? ' chip--accent' : ''}" id="pinBtn" title="${isPinned ? 'Убрать из избранного' : 'Добавить в избранное'}" aria-pressed="${isPinned}">${ICON.pin}${isPinned ? 'В избранном' : 'Избранное'}</button>`);
   }
   if (kind === 'teacher') {
     const k = state.index.kafedras.find((x) => x.id === ent.kafedraId);
     const fac = state.index.faculties.find((f) => f.id === ent.facultId);
-    if (k) meta.push(`<a class="chip" href="${link('faculty', k.facultId)}" data-link>${esc(k.title)}</a>`);
-    if (ent.siteUrl) meta.push(`<a class="chip chip--accent" href="${esc(ent.siteUrl)}" target="_blank" rel="noopener">${ICON.external}Профиль на osu.ru</a>`);
+    if (k) meta.push(`<a class="chip chip--ellipsis" href="${link('faculty', k.facultId)}" data-link title="${esc(k.title)}">${esc(k.title)}</a>`);
+    if (ent.siteUrl) meta.push(`<a class="chip chip--accent" href="${esc(ent.siteUrl)}" target="_blank" rel="noopener" title="Профиль преподавателя на osu.ru">${ICON.external}Профиль</a>`);
     if (fac) meta.push(`<a class="chip" href="${link('faculty', fac.id)}" data-link>${esc(fac.short || fac.name)}</a>`);
   }
   if (kind === 'room') {
     const b = state.index.buildings.find((x) => x.no === ent.korpus);
     meta.push(`<a class="chip" href="/b/${ent.korpus}" data-link>${ICON.home}Корпус ${ent.korpus}</a>`);
     meta.push(`<span class="chip chip--ghost">${ent.storey} этаж</span>`);
-    if (b) meta.push(`<span class="chip chip--ghost">${esc(b.address)}</span>`);
+    if (b) meta.push(`<span class="chip chip--ghost chip--ellipsis" title="${esc(b.address)}">${esc(b.address)}</span>`);
   }
 
   return `
@@ -591,6 +597,15 @@ function pairsHtml(day, { showNext = true } = {}) {
           const k = String(it.name || '').trim().toLowerCase();
           nameCount.set(k, (nameCount.get(k) || 0) + 1);
         }
+        const hwSeen = new Set();
+        const hwLines = p.items
+          .map((it) => it.name)
+          .filter((nm) => {
+            const k = hwNorm(nm);
+            if (!k || hwSeen.has(k)) return false;
+            hwSeen.add(k);
+            return true;
+          });
         const nextLines = showNext ? p.items
           .filter((it) => {
             const k = String(it.name || '').trim().toLowerCase();
@@ -617,6 +632,7 @@ function pairsHtml(day, { showNext = true } = {}) {
               showRoom: kind !== 'room',
             })).join('')}
             ${nextLines.map((x) => `<div class="pair__next">${ICON.clock}<span>следующая${nextLines.length > 1 ? ` «${esc(x.name)}»` : ''}: ${esc(fmtNextOccurrence(x.next))}</span></div>`).join('')}
+            ${hwLines.map((x) => hwBlockHtml(day.date, p.n, x)).join('')}
           </div>
         </div>`;
       }).join('')}
@@ -965,6 +981,7 @@ function screenEntity(kind, id) {
 
   renderTabContent();
 
+  state.entityTitle = kind === 'group' ? ent.title : (state.entityTitle || '');
   getSchedule(kind, ent.id).then((data) => {
     state.data = data;
     buildNextIndex(data.days || []);
@@ -1420,6 +1437,176 @@ function screenSettings() {
   });
 }
 
+/* ------------------------------------------------------------ домашние задания
+   Хранятся локально (localStorage): сервер не нужен, работают офлайн и не требуют входа.
+   Ключ записи — дата + номер пары + название дисциплины, поэтому задание, записанное
+   на «Неделе», видно и на «Сегодня», и в семестре, и на своём экране. */
+const HW_KEY = 'osu.homework.v1';
+
+const hwNorm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+function hwList() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(HW_KEY) || '[]');
+    return Array.isArray(arr) ? arr.filter((x) => x && x.id && x.text) : [];
+  } catch { return []; }
+}
+
+function hwWrite(list) {
+  try { localStorage.setItem(HW_KEY, JSON.stringify(list)); } catch { toast('Не удалось сохранить'); }
+  updateHwBadge();
+}
+
+function hwFind(date, n, name) {
+  const k = `${date}|${n}|${hwNorm(name)}`;
+  return hwList().find((x) => `${x.date}|${x.n}|${hwNorm(x.name)}` === k) || null;
+}
+
+function hwUpsert({ date, n, name, text }) {
+  const list = hwList();
+  const k = `${date}|${n}|${hwNorm(name)}`;
+  const i = list.findIndex((x) => `${x.date}|${x.n}|${hwNorm(x.name)}` === k);
+  const now = Date.now();
+  if (i >= 0) {
+    list[i] = { ...list[i], text, updated: now };
+  } else {
+    list.push({
+      id: `hw_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      date, n: Number(n), name,
+      group: state.entityTitle || '',
+      text, done: false, created: now, updated: now,
+    });
+  }
+  hwWrite(list);
+}
+
+function hwRemove(id) {
+  hwWrite(hwList().filter((x) => x.id !== id));
+}
+
+function hwRemoveByKey(date, n, name) {
+  const k = `${date}|${n}|${hwNorm(name)}`;
+  hwWrite(hwList().filter((x) => `${x.date}|${x.n}|${hwNorm(x.name)}` !== k));
+}
+
+function hwToggle(id) {
+  const list = hwList();
+  const e = list.find((x) => x.id === id);
+  if (!e) return;
+  e.done = !e.done;
+  e.updated = Date.now();
+  hwWrite(list);
+}
+
+function hwPending() {
+  return hwList().filter((x) => !x.done).length;
+}
+
+function updateHwBadge() {
+  const n = hwPending();
+  for (const el of document.querySelectorAll('[data-hw-badge]')) {
+    el.textContent = n ? String(n) : '';
+    el.hidden = !n;
+  }
+}
+
+function rerenderHw() {
+  if (state.route.name === 'homework') screenHomework();
+  else if (state.route.name === 'entity') renderTabContent();
+}
+
+/** Блок домашки под парой: форма, запись или кнопка «добавить». */
+function hwBlockHtml(date, n, name) {
+  const entry = hwFind(date, n, name);
+  const editing = state.hwEdit
+    && state.hwEdit.date === date
+    && Number(state.hwEdit.n) === Number(n)
+    && hwNorm(state.hwEdit.name) === hwNorm(name);
+
+  if (editing) {
+    return `
+      <form class="hw-form" data-hw-form data-date="${date}" data-n="${n}" data-name="${esc(encodeURIComponent(name))}">
+        <textarea class="hw-form__input" rows="2" placeholder="Что задали? Например: §4, задачи 12–15">${esc(entry ? entry.text : '')}</textarea>
+        <div class="hw-form__row">
+          <button type="submit" class="btn btn--primary hw-form__ok">Сохранить</button>
+          <button type="button" class="btn hw-form__cancel" data-hw-cancel>Отмена</button>
+        </div>
+      </form>`;
+  }
+
+  if (entry) {
+    return `
+      <div class="hw${entry.done ? ' hw--done' : ''}">
+        <button class="hw__check" data-hw-done="${entry.id}" aria-pressed="${entry.done}" title="${entry.done ? 'Вернуть в работу' : 'Отметить выполненным'}">
+          ${entry.done ? ICON.check : '<span class="hw__ring"></span>'}
+        </button>
+        <button class="hw__text" data-hw-edit="${entry.id}" title="Изменить">${esc(entry.text)}</button>
+        <button class="hw__del" data-hw-del="${entry.id}" title="Удалить">${ICON.trash}</button>
+      </div>`;
+  }
+
+  return `<button class="hw__add" data-hw-add="${date}|${n}|${esc(encodeURIComponent(name))}">${ICON.plus}Домашнее задание</button>`;
+}
+
+function screenHomework() {
+  state.route = { name: 'homework' };
+  setTabbarVisible(true);
+  markTab();
+  const refresh = $('#refreshBtn');
+  if (refresh) refresh.hidden = true;
+  const list = hwList();
+  const t = ymd(today());
+  const undone = list.filter((x) => !x.done).length;
+  const sorted = list.slice().sort((a, b) => (a.date === b.date ? a.n - b.n : a.date < b.date ? -1 : 1));
+  const ahead = sorted.filter((x) => x.date >= t && !x.done);
+  const doneList = sorted.filter((x) => x.done || x.date < t);
+  const doneOpen = state.hwDoneOpen;
+
+  const row = (x) => `
+    <div class="hw-item${x.done ? ' hw-item--done' : ''}">
+      <div class="hw-item__when">
+        <b>${esc(WEEKDAYS_SHORT[parseYmd(x.date).getDay()])}, ${esc(fmtDay(x.date, { withWeekday: false }))}</b>
+        <span>${relLabel(x.date) || `${x.n} пара`}</span>
+      </div>
+      <div class="hw-item__main">
+        <div class="hw-item__subject">${esc(x.name)}</div>
+        <div class="hw-item__text">${esc(x.text)}</div>
+        ${x.group ? `<div class="hw-item__group">${ICON.group}${esc(x.group)}</div>` : ''}
+      </div>
+      <div class="hw-item__actions">
+        <button class="hw__check${x.done ? ' hw__check--on' : ''}" data-hw-done="${x.id}" aria-pressed="${x.done}" title="${x.done ? 'Вернуть в работу' : 'Сделано'}">${x.done ? ICON.check : '<span class="hw__ring"></span>'}</button>
+        <button class="hw__del" data-hw-del="${x.id}" title="Удалить">${ICON.trash}</button>
+      </div>
+    </div>`;
+
+  const notes = list.length
+    ? `<div class="section-title">Не сделано (${undone})</div>
+       ${ahead.length ? `<div class="card card--pad0">${ahead.map(row).join('')}</div>`
+         : `<div class="card empty"><b>Всё сделано</b><div>Незакрытых заданий нет.</div></div>`}
+       ${doneList.length ? `
+         <div class="chips" style="margin:16px 0 10px">
+           <button class="chip${doneOpen ? ' chip--accent' : ''}" id="hwDoneToggle">${doneOpen ? 'Скрыть готовые' : `Готовые и прошедшие (${doneList.length})`}</button>
+         </div>
+         ${doneOpen ? `<div class="card card--pad0">${doneList.map(row).join('')}</div>` : ''}` : ''}`
+    : `<div class="card empty">
+         <div class="empty__icon">${ICON.book}</div>
+         <b>Пока пусто</b>
+         <div>Откройте расписание своей группы и нажмите «Домашнее задание» под парой — запись появится здесь и будет видна на любом устройстве, где открыт это приложение (данные хранятся в браузере).</div>
+       </div>`;
+
+  $('#view').innerHTML = `
+    <section class="screen">
+      <h1 class="h1">Домашка</h1>
+      <p class="sub">${list.length ? `${list.length} ${plural(list.length, 'запись', 'записи', 'записей')} · ${undone ? `осталось ${undone} ${plural(undone, 'задание', 'задания', 'заданий')}` : 'всё закрыто'}` : 'записывайте, что задали — и не держите в голове'}</p>
+      ${notes}
+    </section>`;
+
+  $('#hwDoneToggle')?.addEventListener('click', () => {
+    state.hwDoneOpen = !doneOpen;
+    screenHomework();
+  });
+}
+
 /* ---------------------------------------------------------------- роутер */
 const KIND_BY_PREFIX = { g: 'group', t: 'teacher', r: 'room', f: 'faculty' };
 
@@ -1439,6 +1626,7 @@ async function route() {
   if (!parts.length) return screenSearch();
   const [prefix, segment] = parts;
 
+  if (prefix === 'hw') return screenHomework();
   if (prefix === 'buildings') return screenBuildings();
   if (prefix === 'settings') return screenSettings();
   if (prefix === 'b') return screenBuilding(segment);
@@ -1473,6 +1661,45 @@ async function boot() {
   window.addEventListener('scroll', () => {
     $('#topbar').classList.toggle('is-scrolled', window.scrollY > 4);
   }, { passive: true });
+
+  // домашка: добавление, правка, отметка, удаление
+  document.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-hw-add]');
+    if (add) {
+      const [date, n, enc] = add.dataset.hwAdd.split('|');
+      state.hwEdit = { date, n: Number(n), name: decodeURIComponent(enc) };
+      rerenderHw();
+      return;
+    }
+    const cancel = e.target.closest('[data-hw-cancel]');
+    if (cancel) { state.hwEdit = null; rerenderHw(); return; }
+    const edit = e.target.closest('[data-hw-edit]');
+    if (edit) {
+      const entry = hwList().find((x) => x.id === edit.dataset.hwEdit);
+      if (entry) { state.hwEdit = { date: entry.date, n: entry.n, name: entry.name }; rerenderHw(); }
+      return;
+    }
+    const del = e.target.closest('[data-hw-del]');
+    if (del) { hwRemove(del.dataset.hwDel); rerenderHw(); toast('Удалено'); return; }
+    const done = e.target.closest('[data-hw-done]');
+    if (done) { hwToggle(done.dataset.hwDone); rerenderHw(); return; }
+  });
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-hw-form]');
+    if (!form) return;
+    e.preventDefault();
+    const text = form.querySelector('.hw-form__input').value.trim();
+    const { date, n } = form.dataset;
+    const name = decodeURIComponent(form.dataset.name);
+    if (text) hwUpsert({ date, n: Number(n), name, text });
+    else hwRemoveByKey(date, Number(n), name);
+    state.hwEdit = null;
+    rerenderHw();
+    toast(text ? 'Записано' : 'Удалено');
+  });
+
+  updateHwBadge();
 
   tabbar.addEventListener('click', (e) => {
     const a = e.target.closest('[data-nav]');
