@@ -1274,6 +1274,12 @@ function screenSettings() {
   }
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const gen = state.index?.generated ? new Date(state.index.generated) : null;
+  // когда эта копия справочника попала в браузер: объясняет «почему дата старая»
+  let indexSavedAt = 0;
+  try {
+    const raw = JSON.parse(localStorage.getItem('osu.index.v1') || 'null');
+    indexSavedAt = raw?.savedAt || (raw?.generated ? Date.parse(raw.generated) : 0);
+  } catch { /* битый кэш */ }
   const groupName = (id) => state.index?.groups.find((g) => g.id === String(id))?.name || 'Группа';
 
   view.innerHTML = `
@@ -1384,7 +1390,10 @@ function screenSettings() {
           <div class="info-row">${ICON.info}<div><small>Код</small>${
             BUILD ? `<code>${esc(BUILD.commit)}</code> · собран ${esc(fmtBuildDate(BUILD.date))}`
                   : 'номер версии не передан сервером'}</div></div>
-          <div class="info-row">${ICON.clock}<div><small>Справочники</small>${gen ? esc(fmtDateTime(gen)) : 'ещё не загружены'}</div></div>
+          <div class="info-row">${ICON.clock}<div><small>Справочники</small>${gen ? esc(fmtDateTime(gen)) : 'ещё не загружены'}${
+            indexSavedAt && (Date.now() - indexSavedAt > 12 * 3600 * 1000)
+              ? `<div class="sub">в этом браузере копия скачана ${esc(fmtDateTime(new Date(indexSavedAt).toISOString()))} — обновится при следующем открытии или кнопкой ниже</div>`
+              : ''}</div></div>
         </div>
       </div>
       <div class="chips" style="margin-top:10px">

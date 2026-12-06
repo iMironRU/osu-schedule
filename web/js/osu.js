@@ -182,17 +182,53 @@ export async function getSchedule(kind, id, { force = false } = {}) {
   }
 }
 
-export async function getIndex() {
-  const KEY = 'osu.index.v1';
+const INDEX_KEY = 'osu.index.v1';
+const INDEX_TTL = 6 * 3600 * 1000;   // справочники пересобираются раз в сутки, 6 ч — безопасно
+
+function readIndexCache() {
   try {
-    const hit = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (hit && Array.isArray(hit.groups) && hit.groups.length) return hit;
-  } catch { /* игнорируем битый кэш */ }
-  const res = await fetch('/data/index.json', { cache: 'force-cache' });
+    const raw = JSON.parse(localStorage.getItem(INDEX_KEY) || 'null');
+    if (!raw) return null;
+    // новый формат: {data, savedAt}
+    if (raw.data && Array.isArray(raw.data.groups)) return raw;
+    // старый формат: сам индекс без обёртки — время берём из generated
+    if (Array.isArray(raw.groups) && raw.groups.length) {
+      return { data: raw, savedAt: Date.parse(raw.generated) || 0 };
+    }
+  } catch { /* битый кэш — считаем, что кэша нет */ }
+  return null;
+}
+
+function writeIndexCache(data, savedAt) {
+  try { localStorage.setItem(INDEX_KEY, JSON.stringify({ data, savedAt })); } catch { /* нет места */ }
+}
+
+async function fetchIndex() {
+  // no-cache, а не force-cache: иначе браузер отдаёт вчерашний ответ из HTTP-кэша
+  const res = await fetch('/data/index.json', { cache: 'no-cache' });
   if (!res.ok) throw new Error(`index HTTP ${res.status}`);
   const data = await res.json();
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* нет места — работаем без кэша */ }
+  if (!Array.isArray(data.groups) || !data.groups.length) throw new Error('пустые справочники');
+  writeIndexCache(data, Date.now());
   return data;
+}
+
+export async function getIndex() {
+  const hit = readIndexCache();
+  const age = hit ? Date.now() - (hit.savedAt || 0) : Infinity;
+
+  if (hit && age < INDEX_TTL) {
+    // свежий кэш — отдаём сразу, а свежесть проверяем в фоне (новый день наступил раньше TTL)
+    fetchIndex().catch(() => {});
+    return hit.data;
+  }
+
+  try {
+    return await fetchIndex();
+  } catch (e) {
+    if (hit) return hit.data;   // сети нет — работаем на старом справочнике
+    throw e;
+  }
 }
 
 export function clearCache() {
